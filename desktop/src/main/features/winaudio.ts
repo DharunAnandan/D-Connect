@@ -55,7 +55,16 @@ ipcRenderer.on('start', async (_e, o) => {
 
 export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: boolean) => void } {
   // the hidden window may use the microphone and sound devices
-  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media' || perm === 'notifications' || perm === 'clipboard-read' || perm === 'clipboard-sanitized-write' || perm === 'speaker-selection' || perm === 'display-capture'))
+  const allowed = new Set(['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'speaker-selection', 'display-capture'])
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => {
+    const ok = allowed.has(perm)
+    if (!ok) {
+      try {
+        fs.appendFileSync(path.join(app.getPath('userData'), 'permissions.log'), `${new Date().toISOString()} denied ${perm}\n`)
+      } catch {}
+    }
+    cb(ok)
+  })
 
   let bridge: BrowserWindow | null = null
   const getBridge = async (): Promise<BrowserWindow> => {
