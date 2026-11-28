@@ -376,6 +376,16 @@ export function bluetooth(ctx: Ctx): void {
   }
   setInterval(pollLink, 12000)
   ctx.hub.on('connected', () => setTimeout(pollLink, 2000))
+  // The phone switched to another PC: let go of its Bluetooth link here, so its calls go to the
+  // PC it's using now (or stay on the phone). It's reconnected when the phone comes back.
+  ctx.hub.on('away', async (device: { name: string }, to?: string) => {
+    if (process.platform !== 'linux') return
+    const st = await status([phoneBtName, device?.name || ''].filter(Boolean)).catch(() => null)
+    if (st?.phone?.address && st.phone.connected) {
+      await sh('bluetoothctl', ['disconnect', st.phone.address], 10000)
+      ctx.toast({ kind: 'info', title: `${device?.name || 'Your phone'} switched to ${to || 'another PC'}`, body: 'Its calls no longer come to this laptop until it switches back.', ttl: 8000 })
+    }
+  })
 
   ctx.hub.on('disconnected', () => {
     link = { connected: false, callLink: false }

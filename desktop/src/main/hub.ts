@@ -46,6 +46,7 @@ export declare interface Hub {
   on(e: 'paired', l: (d: TrustedDevice) => void): this
   on(e: 'token', l: (p: PairPayload) => void): this
   on(e: 'online', l: (ids: string[]) => void): this
+  on(e: 'away', l: (device: TrustedDevice, to?: string) => void): this
 }
 
 export class Hub extends EventEmitter {
@@ -205,6 +206,11 @@ export class Hub extends EventEmitter {
         return
       }
       if (msg.type === 'ping') return this.sendTo(ws, 'pong', msg.data)
+      if (msg.type === 'link.away') {
+        // the phone switched to another PC
+        this.emit('away', session.device, msg.data?.to)
+        return
+      }
       if (msg.type === 'link.offline') {
         // the phone is switching itself off: not a lost connection, so don't look for it
         this.phoneOffline = session.device.deviceId

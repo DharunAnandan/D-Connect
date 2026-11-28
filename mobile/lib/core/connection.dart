@@ -130,6 +130,12 @@ class Link extends ChangeNotifier {
   // use another paired PC: disconnect from this one and connect to that one
   Future<void> switchTo(PairedPc other) async {
     if (pc?.id == other.id) return;
+    // tell the PC being left, so it lets go of the phone's Bluetooth call link (calls then go to
+    // the PC in use, or stay on the phone)
+    if (_ws != null) {
+      send('link.away', {'to': other.name});
+      await Future.delayed(const Duration(milliseconds: 250));
+    }
     stop();
     pc = other;
     await _savePc();
