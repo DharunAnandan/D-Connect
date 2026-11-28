@@ -4,11 +4,12 @@ A checklist for a session working on the Windows PC (for example Claude Code ove
 
 | Feature | Code | Status |
 |---|---|---|
-| Call audio on "This PC" | `desktop/src/main/features/winaudio.ts` (a hidden window bridges the phone's *Hands-Free AG Audio* devices to the PC speaker/mic) | **Reported not working; never tested on real Windows** |
+| Call audio on "This PC" | `desktop/src/main/features/winaudio.ts` (a hidden window bridges the phone's *Hands-Free AG Audio* devices to the PC speaker/mic) | Fixed: the bridge page was a data: URL (no mediaDevices). Untested in a real call: the phone must be paired with Windows over Bluetooth |
 | Phone music on the PC | `desktop/resources/win/phone-audio.ps1` (AudioPlaybackConnection, Windows 10 2004+) | untested |
-| Sound mixer / per-app volume | `desktop/resources/win/mixer.ps1` (Core Audio via a C# class) | untested |
-| Screen recording | `desktop/src/main/features/screenrec.ts` (desktopCapturer + MediaRecorder) | untested |
-| Laptop battery alerts | `desktop/src/main/features/system.ts` (Win32_Battery via PowerShell) | untested |
+| Sound mixer / per-app volume | `desktop/resources/win/mixer.ps1` (Core Audio via a C# class) | works |
+| Screen recording | `desktop/src/main/features/screenrec.ts` (desktopCapturer + MediaRecorder) | **Broken on Windows**: inside the app the screen-share request is refused (`NotAllowedError`) or never reaches `setDisplayMediaRequestHandler`, though the same capture works in a standalone Electron script on the same PC. See `screen-record.log` |
+| Laptop battery alerts | `desktop/src/main/features/system.ts` (Win32_Battery via PowerShell) | battery reading works |
+| Remote (touchpad/keyboard), Screenshot | `desktop/resources/win/input.ps1` | fixed: the old line-by-line PowerShell never moved the pointer; the helper is tested |
 | adb (app windows, USB mode) | `desktop/src/main/adb.ts`; CI bundles adb in `resources-win/adb` | untested |
 | Update button | opens the Microsoft Store page (Store ID 9N981DC1LCQ6) | untested |
 

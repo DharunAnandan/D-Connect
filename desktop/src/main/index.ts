@@ -34,9 +34,7 @@ const isLinux = process.platform === 'linux'
 // Transparent always-on-top windows that can place themselves (toasts, call card, eye break)
 // need X11 on GNOME; under Wayland they can't choose where they appear. (Same as side-eye.)
 if (isLinux) app.commandLine.appendSwitch('ozone-platform', 'x11')
-// H.265 decoding for phone mirroring on Linux. Not on Windows: there it decodes H.265 by itself, and
-// replacing Electron's own feature list there blocks screen capture (screen recording)
-if (isLinux) app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport')
+app.commandLine.appendSwitch('enable-features', 'PlatformHEVCDecoderSupport')
 
 // Only one D-Connect: a second launch (e.g. clicking the dock icon while it sits in the tray)
 // hands over to the running one, which comes forward, and exits before starting anything.
