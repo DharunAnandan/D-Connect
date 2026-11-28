@@ -29,7 +29,15 @@ const { ipcRenderer } = require('electron')
 // the phone's full name counts too.
 const isAG = (l, phone) => /\bAG Audio\b|Audio Gateway/i.test(l || '') || (!!phone && phone.length > 3 && (l || '').toLowerCase().includes(phone))
 let streams = [], players = []
-async function unlock() { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()) } catch (e) {} }
+// Chromium only shows device names after the mic was opened once: open it once (briefly), never
+// again just to list devices (Windows shows every opening as "using your microphone")
+let unlocked = false
+async function unlock() {
+  if (unlocked) return
+  const d = await navigator.mediaDevices.enumerateDevices()
+  if (d.some((x) => x.label)) { unlocked = true; return }
+  try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); unlocked = true } catch (e) {}
+}
 async function list() { await unlock(); return (await navigator.mediaDevices.enumerateDevices()).map((d) => ({ kind: d.kind, id: d.deviceId, label: d.label })) }
 function stop() { players.forEach((p) => { p.pause(); p.srcObject = null }); streams.forEach((s) => s.getTracks().forEach((t) => t.stop())); players = []; streams = [] }
 ipcRenderer.on('devices', async () => ipcRenderer.send('cb-devices', await list()))
@@ -156,13 +164,13 @@ export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m
       if (!ok) return false
     }
     // Windows connects the phone's hands-free link by itself after pairing; nudge the phone once
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 10; i++) {
       if (await agReady()) return true
       if (i === 3) {
         const addr = await pcAddress()
         if (addr) await ctx.hub.request('bt.refresh', { address: addr }, 8000).catch(() => null)
       }
-      await wait(2000)
+      await wait(3000)
     }
     return false
   }
