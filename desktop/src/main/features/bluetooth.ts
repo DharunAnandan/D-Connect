@@ -251,6 +251,26 @@ export async function fixCallLink(ctx: Ctx, phoneNames: string[]): Promise<{ ok:
   }
 }
 
+// Bluetooth on the phone: on already, or ask it (Android's "Turn on Bluetooth?" prompt) and wait
+// up to 40 s for the phone to say it's on
+export async function phoneBluetoothOn(ctx: Ctx): Promise<boolean> {
+  const r: any = await ctx.hub.request('bt.ensure', {}, 8000).catch(() => null)
+  if (r?.enabled) return true
+  ctx.toast({ kind: 'info', title: 'Turn on Bluetooth on your phone', body: 'Calls on this PC go over Bluetooth. Tap Allow on the phone.', ttl: 15000 })
+  return new Promise<boolean>((resolve) => {
+    const t = setTimeout(() => done(false), 40000)
+    const on = (type: string, data: any): void => {
+      if (type === 'bt.state' && data?.on) done(true)
+    }
+    const done = (v: boolean): void => {
+      clearTimeout(t)
+      ctx.hub.off('message', on)
+      resolve(v)
+    }
+    ctx.hub.on('message', on)
+  })
+}
+
 // pair the phone with this PC now (the phone asks to confirm; this PC accepts by itself). Set up by
 // bluetooth(); used when a call should move here but the phone was never paired
 export let pairPhoneNow: () => Promise<boolean> = async () => false

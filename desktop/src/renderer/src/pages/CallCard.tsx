@@ -126,13 +126,13 @@ export function CallCard() {
   const [silenced, setSilenced] = useState('')
   const isSilenced = !!ringKey && silenced === ringKey
   useEffect(() => {
-    if (!ringKey || isSilenced) return
+    if (!ringKey || isSilenced || (c as any).quiet) return // set to ring only on the phone, or Do Not Disturb
     const waiting = ringKey.startsWith('w:')
     const play = (): void => (waiting ? sfx.waitBeep() : sfx.ring())
     play()
     const t = setInterval(play, waiting ? 5000 : 2600)
     return () => clearInterval(t)
-  }, [ringKey, isSilenced])
+  }, [ringKey, isSilenced, (c as any).quiet])
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 1000)
     return () => clearInterval(t)

@@ -13,7 +13,7 @@ import fs from 'fs'
 import path from 'path'
 import { app } from 'electron'
 import type { Ctx } from '../context'
-import { callLinkUp, fixCallLink, pairPhoneNow } from './bluetooth'
+import { callLinkUp, fixCallLink, pairPhoneNow, phoneBluetoothOn } from './bluetooth'
 import { winCallAudio } from './winaudio'
 
 function sh(cmd: string, args: string[], timeout = 6000): Promise<string> {
@@ -135,6 +135,11 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
 
   const toPc = async (): Promise<boolean> => {
     lastRouteResult = null
+    // Bluetooth off on the phone: ask it on first
+    if (!(await phoneBluetoothOn(ctx))) {
+      lastError = 'Bluetooth is off on the phone. Turn it on, then choose This PC again.'
+      return false
+    }
     // never paired over Bluetooth: pair first (the phone asks to confirm), then carry on
     let addr = await phoneAddress()
     if (!addr) {

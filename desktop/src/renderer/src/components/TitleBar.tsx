@@ -1,11 +1,13 @@
 import { motion } from 'framer-motion'
-import { Bluetooth, Minus, Square, X } from 'lucide-react'
+import { Bluetooth, Minus, MoonStar, Square, X } from 'lucide-react'
 import { call, useLive } from '@/lib/api'
 import { useApp } from '@/lib/store'
 
 export function TitleBar() {
   const conn = useApp((s) => s.conn)
   const platform = useApp((s) => s.info?.platform)
+  const dnd = useApp((s) => !!s.settings.pcDnd)
+  const setSetting = useApp((s) => s.setSetting)
   const [bt] = useLive<{ connected: boolean; callLink: boolean }>('btLink', 'btlink', { connected: false, callLink: false })
   return (
     <div className="drag flex h-11 shrink-0 items-center justify-between pl-5 pr-2">
@@ -40,6 +42,14 @@ export function TitleBar() {
         )}
       </div>
       <div className="no-drag flex items-center">
+        {/* Do Not Disturb on this PC only: no pop-ups or sounds here */}
+        <button
+          onClick={() => setSetting('pcDnd', !dnd)}
+          title={dnd ? 'Do Not Disturb is on for this PC: click to turn off' : 'Do Not Disturb on this PC (no pop-ups or sounds here)'}
+          className={`mr-1 grid h-8 w-8 place-items-center rounded-lg transition ${dnd ? 'bg-violet/20 text-violet-soft' : 'text-white/40 hover:bg-white/10 hover:text-white/80'}`}
+        >
+          <MoonStar size={15} />
+        </button>
         {[
           { icon: Minus, a: 'min' },
           { icon: Square, a: 'max' },

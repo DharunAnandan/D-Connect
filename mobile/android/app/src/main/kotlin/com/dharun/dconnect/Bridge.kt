@@ -279,6 +279,8 @@ object Bridge {
         val act = MainActivity.current
         if (act != null && MainActivity.resumed) {
             main.post { try { act.startActivity(ask) } catch (_: Exception) {} }
+        } else if (ControlService.instance != null && try { ctx.startActivity(ask); true } catch (_: Exception) { false }) {
+            // shown straight away: with Screen control on, Android lets D-Connect show it from the background
         } else {
             val pi = android.app.PendingIntent.getActivity(ctx, 77, ask, android.app.PendingIntent.FLAG_IMMUTABLE)
             val n = androidx.core.app.NotificationCompat.Builder(ctx, Notifs.ALERT)

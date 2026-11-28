@@ -30,6 +30,9 @@ export const DEFAULTS = {
   // usb
   usbAuto: true,
   pcOffline: false,
+  privateToasts: false, // pop-ups say only "New message" (no sender, text or pictures)
+  pcDnd: false, // Do Not Disturb on this PC only: no pop-ups or sounds here; the phone is unaffected
+  callRingPc: true, // ring incoming calls on this PC too (off: the card shows silently)
   btAutoConnect: true, // open the phone's Bluetooth call link by itself // switched off: no phone connects until switched back on
   appsOverWifi: true, // when the phone is plugged in, also let app windows reach it over Wi-Fi
   // extras

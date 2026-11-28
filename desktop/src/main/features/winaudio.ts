@@ -15,6 +15,7 @@ import os from 'os'
 import path from 'path'
 import type { CallState } from '@shared/protocol'
 import type { Ctx } from '../context'
+import { phoneBluetoothOn } from './bluetooth'
 
 type CallRoute = 'pc' | 'phone' | 'speaker'
 
@@ -139,6 +140,7 @@ export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m
   const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
   // No call link yet: pair the phone with Windows if needed, then wait for its call-audio devices
   const linkUp = async (): Promise<boolean> => {
+    if (!(await phoneBluetoothOn(ctx))) return false // Bluetooth off on the phone: asked to turn it on
     if (!(await paired())) {
       const addr = await pcAddress()
       if (!addr) return false

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Bell, Bluetooth, Mic, Cable, Clipboard, Copy, FolderDown, Headphones, Keyboard, Loader2, MousePointer2, Plus, Settings as Cog, Smartphone, Sparkles, Trash2, Volume2, Download } from 'lucide-react'
+import { Bell, BellRing, EyeOff, MoonStar, Bluetooth, Mic, Cable, Clipboard, Copy, FolderDown, Headphones, Keyboard, Loader2, MousePointer2, Plus, Settings as Cog, Smartphone, Sparkles, Trash2, Volume2, Download } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Card, PageHeader, Pill, Row, Toggle } from '@/components/ui'
 import { call, dc } from '@/lib/api'
@@ -190,6 +190,15 @@ export function Settings() {
       <Section title="Notifications & clipboard" icon={Bell}>
         <Row icon={Bell} title="Desktop toasts" body="Show phone notifications in the corner of your screen.">
           <Toggle on={settings.notifyToasts !== false} onChange={(v) => setSetting('notifyToasts', v)} />
+        </Row>
+        <Row icon={MoonStar} title="Do Not Disturb on this PC" body="No pop-ups or sounds on this PC. Everything still arrives in Notifications, and your phone isn't affected.">
+          <Toggle on={!!settings.pcDnd} onChange={(v) => setSetting('pcDnd', v)} />
+        </Row>
+        <Row icon={EyeOff} title="Hide message content in pop-ups" body="Pop-ups say only &quot;New message&quot; and the app: no sender, text or pictures. Open Notifications to read them.">
+          <Toggle on={!!settings.privateToasts} onChange={(v) => setSetting('privateToasts', v)} />
+        </Row>
+        <Row icon={BellRing} title="Ring calls on this PC" body="Off: calls ring only on the phone; the call card here shows silently so you can still answer.">
+          <Toggle on={settings.callRingPc !== false} onChange={(v) => setSetting('callRingPc', v)} />
         </Row>
         <Row icon={Smartphone} title="Open notifications in an app window" body="Clicking a phone notification opens that app right at that chat or post, shown here in Screen (or in its own window when USB debugging is on).">
           <Toggle on={settings.notifOpenInWindow !== false} onChange={(v) => setSetting('notifOpenInWindow', v)} />

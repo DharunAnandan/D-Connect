@@ -108,6 +108,11 @@ app.whenReady().then(async () => {
 
   const toasts: Toast[] = []
   const toast = (t: Toast): void => {
+    // Do Not Disturb on this PC: phone pop-ups wait in the Notifications page instead
+    if (store.get('pcDnd') && ['notification', 'sms', 'battery', 'clip', 'link'].includes(t.kind)) return
+    // privacy: who wrote and what, only on the Notifications page
+    if (store.get('privateToasts') && (t.kind === 'notification' || t.kind === 'sms'))
+      t = { ...t, title: t.kind === 'sms' ? 'Messages' : t.app || 'New message', body: 'New message', image: undefined }
     const full = { ...t, id: t.id || Math.random().toString(36).slice(2), time: Date.now() }
     toasts.push(full)
     if (toasts.length > 30) toasts.shift()
@@ -233,7 +238,8 @@ app.whenReady().then(async () => {
   const openCall = (c: CallState): void => {
     if (!c.app) phoneCall = c
     if (appWaiting && !c.app && c.state !== 'ringing' && !c.waitingCall?.number) c = { ...c, waitingCall: appWaiting }
-    lastCall = c
+    // ring here too, unless calls are set to ring only on the phone, or this PC is on Do Not Disturb
+    lastCall = { ...c, quiet: !!store.get('pcDnd') || store.get('callRingPc') === false } as CallState
     for (const w of allWindows()) w.webContents.send('evt', 'call', lastCall)
     const w = callWindow()
     if (w.isVisible()) return
@@ -548,6 +554,7 @@ app.whenReady().then(async () => {
   tray = new Tray(icon(24))
   tray.setToolTip('D-Connect')
   tray.on('click', () => focusMain())
+  store.on('change', (k: string) => k === 'pcDnd' && updateTray())
   function updateTray(): void {
     if (!tray) return
     const s = hub.session
@@ -558,6 +565,7 @@ app.whenReady().then(async () => {
         { label: 'Online (phones can connect)', type: 'checkbox', checked: !store.get('pcOffline'), click: (i) => { hub.setOffline(!i.checked); emit('conn', connState()); updateTray() } },
         { type: 'separator' },
         { label: 'Open D-Connect', click: () => focusMain() },
+        { label: 'Do Not Disturb on this PC', type: 'checkbox', checked: !!store.get('pcDnd'), click: (i) => { store.set('pcDnd', i.checked); updateTray() } },
         { label: 'Find my phone', enabled: !!s, click: () => hub.send('find.ring', { on: true }) },
         { label: 'Send clipboard to phone', enabled: !!s, click: async () => hub.send('clip.set', { text: await clipboard.readText() }) },
         { type: 'separator' },
