@@ -1,7 +1,7 @@
 // A pretend phone for developing the desktop without a device. Speaks the real protocol.
 //   node scripts/fake-phone.mjs "dconnect://pair?..."   pair with the URI from the QR (copy it from Settings or the log)
 //   node scripts/fake-phone.mjs                         reconnect with the saved key
-// Then type: notif | sms | call | hangup | clip <text> | file <path> | eye | find | url <url> | battery <n> | quit
+// Then type: notif | sms | call | hangup | clip <text> | file <path> | eye | find | url <url> | battery <n> | raw <type> <json> | quit
 import crypto from 'crypto'
 import fs from 'fs'
 import os from 'os'
@@ -184,6 +184,7 @@ rl.on('line', (line) => {
   else if (cmd === 'url') send('share.url', { url: text || 'https://flutter.dev' })
   else if (cmd === 'find') send('find.pc', { on: true })
   else if (cmd === 'eye') send('eye.take', {})
+  else if (cmd === 'raw') send(rest[0], JSON.parse(rest.slice(1).join(' ') || '{}')) // raw <type> <json>
   else if (cmd === 'eyedone') send('eye.result', { result: 'done' })
   else if (cmd === 'battery') {
     battery = +text

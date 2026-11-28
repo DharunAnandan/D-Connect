@@ -61,8 +61,34 @@ function allWindows(): BrowserWindow[] {
 
 lockNavigation()
 
+// The Snap and Microsoft Store versions keep their settings in a different folder from the
+// .deb / AppImage / .exe. Moving to one of them would start empty (new identity, no pairings),
+// so the phone would have to pair again: on first start, carry the old ones over.
+function adoptEarlierInstall(dir: string): void {
+  if (fs.existsSync(path.join(dir, 'identity.json'))) return
+  const home = process.env.SNAP_REAL_HOME || os.homedir()
+  const from = [
+    path.join(home, '.config', 'D-Connect'), // Linux (.deb / AppImage)
+    process.env.APPDATA ? path.join(process.env.APPDATA, 'D-Connect') : '', // Windows (.exe)
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'D-Connect') : ''
+  ].find((d) => d && path.resolve(d) !== path.resolve(dir) && fs.existsSync(path.join(d, 'identity.json')))
+  if (!from) return
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+    for (const f of ['identity.json', 'd-connect.json']) {
+      if (fs.existsSync(path.join(from, f))) fs.copyFileSync(path.join(from, f), path.join(dir, f))
+      try {
+        fs.chmodSync(path.join(dir, f), 0o600)
+      } catch {}
+    }
+  } catch {
+    // start fresh: the phone pairs once
+  }
+}
+
 app.whenReady().then(async () => {
   if (!firstInstance) return
+  adoptEarlierInstall(app.getPath('userData'))
   const store = new Store(app.getPath('userData'))
   const hostname = os.hostname()
   if (!store.get('deviceName')) store.set('deviceName', hostname)

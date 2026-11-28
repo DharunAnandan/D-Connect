@@ -68,36 +68,52 @@ function xdotoolBackend(): Backend | null {
 
 function windowsBackend(): Backend | null {
   if (process.platform !== 'win32') return null
-  const ps = spawn('powershell.exe', ['-NoProfile', '-NoLogo', '-Command', '-'], { stdio: 'pipe' })
-  ps.stdin.write(`Add-Type -AssemblyName System.Windows.Forms
-Add-Type @"
-using System; using System.Runtime.InteropServices;
-public class DC { [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
-[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e); }
-"@
-`)
-  const vk: Record<string, number> = { enter: 0x0d, backspace: 0x08, esc: 0x1b, tab: 0x09, space: 0x20, left: 0x25, up: 0x26, right: 0x27, down: 0x28, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, delete: 0x2e, volumeup: 0xaf, volumedown: 0xae, mute: 0xad, playpause: 0xb3, nextsong: 0xb0, previoussong: 0xb1, leftctrl: 0x11, leftshift: 0x10, leftalt: 0x12, leftmeta: 0x5b, f5: 0x74, v: 0x56, print: 0x2c, r: 0x52 }
-  const flags: Record<string, [number, number]> = { left: [0x02, 0x04], right: [0x08, 0x10], middle: [0x20, 0x40] }
+  // a small PowerShell helper that stays running (resources/win/input.ps1), like the mixer's
+  const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', resource(path.join('win', 'input.ps1'))], { windowsHide: true })
+  ps.on('error', () => {})
   const run = (s: string): void => {
-    ps.stdin.write(s + '\n')
+    if (!ps.killed && ps.stdin.writable) ps.stdin.write(s + '\n')
+  }
+  const vk: Record<string, number> = {
+    enter: 0x0d, backspace: 0x08, esc: 0x1b, tab: 0x09, space: 0x20, left: 0x25, up: 0x26, right: 0x27, down: 0x28,
+    home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, delete: 0x2e, insert: 0x2d, volumeup: 0xaf, volumedown: 0xae,
+    mute: 0xad, playpause: 0xb3, nextsong: 0xb0, previoussong: 0xb1, leftctrl: 0x11, rightctrl: 0x11, leftshift: 0x10,
+    rightshift: 0x10, leftalt: 0x12, rightalt: 0x12, leftmeta: 0x5b, meta: 0x5b, print: 0x2c, capslock: 0x14
+  }
+  for (let i = 1; i <= 12; i++) vk['f' + i] = 0x6f + i
+  const code = (k: string): number | undefined => vk[k] ?? (/^[a-z0-9]$/i.test(k) ? k.toUpperCase().charCodeAt(0) : undefined)
+  const flags: Record<string, [number, number]> = { left: [0x02, 0x04], right: [0x08, 0x10], middle: [0x20, 0x40] }
+  // pointer moves arrive many times a second: add them up and send at most every 8 ms
+  let mx = 0
+  let my = 0
+  let flush: NodeJS.Timeout | null = null
+  const move = (dx: number, dy: number): void => {
+    mx += dx
+    my += dy
+    flush ??= setTimeout(() => {
+      flush = null
+      if (mx || my) run(`m ${Math.round(mx)} ${Math.round(my)}`)
+      mx = my = 0
+    }, 8)
   }
   return {
     name: 'sendinput',
     send: (m) => {
-      if (m.t === 'move') run(`[DC]::mouse_event(1, ${m.dx | 0}, ${m.dy | 0}, 0, 0)`)
-      else if (m.t === 'btn') {
+      if (m.t === 'move') return move(m.dx | 0, m.dy | 0)
+      if (m.t === 'btn') {
         const [d, u] = flags[m.b] || flags.left
-        if (m.s !== 'up') run(`[DC]::mouse_event(${d},0,0,0,0)`)
-        if (m.s !== 'down') run(`[DC]::mouse_event(${u},0,0,0,0)`)
-      } else if (m.t === 'scroll') run(`[DC]::mouse_event(0x0800,0,0,${-(m.dy | 0)},0)`)
-      else if (m.t === 'key' && vk[m.k] !== undefined) run(`[DC]::keybd_event(${vk[m.k]},0,0,0); [DC]::keybd_event(${vk[m.k]},0,2,0)`)
-      else if (m.t === 'combo') {
-        const codes = m.k.map((k: string) => vk[k] ?? k.toUpperCase().charCodeAt(0))
-        run(codes.map((c: number) => `[DC]::keybd_event(${c},0,0,0)`).join(';') + ';' + codes.reverse().map((c: number) => `[DC]::keybd_event(${c},0,2,0)`).join(';'))
-      } else if (m.t === 'text') {
-        const esc = m.s.replace(/'/g, "''").replace(/[+^%~(){}[\]]/g, '{$&}')
-        run(`[System.Windows.Forms.SendKeys]::SendWait('${esc}')`)
-      }
+        if (m.s !== 'up') run(`b ${d}`)
+        if (m.s !== 'down') run(`b ${u}`)
+      } else if (m.t === 'scroll') {
+        if (m.dy) run(`w ${-(m.dy | 0)}`)
+        if (m.dx) run(`h ${m.dx | 0}`)
+      } else if (m.t === 'key') {
+        const c = code(m.k)
+        if (c !== undefined) run(`kd ${c}\nku ${c}`)
+      } else if (m.t === 'combo') {
+        const codes = (m.k as string[]).map(code).filter((c): c is number => c !== undefined)
+        run([...codes.map((c) => `kd ${c}`), ...[...codes].reverse().map((c) => `ku ${c}`)].join('\n'))
+      } else if (m.t === 'text') run(`t ${Buffer.from(m.s, 'utf8').toString('base64')}`)
     },
     stop: () => ps.kill()
   }

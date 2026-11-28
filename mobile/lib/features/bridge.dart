@@ -83,13 +83,11 @@ class Bridge {
           // the PC picked an item for this phone: copy it here, don't send it back
           _lastClip = d['text'] ?? '';
           await Clipboard.setData(ClipboardData(text: _lastClip));
-          Native.call('toast', {'text': 'Copied from your PC'});
         case 'share.url':
           Native.openUri(d['url']);
         case 'share.text':
           _lastClip = d['text'] ?? '';
           await Clipboard.setData(ClipboardData(text: _lastClip));
-          Native.call('toast', {'text': 'Copied from your PC'});
         // extras
         case 'find.ring':
           Native.call('findPhone', {'on': d['on'] != false});
