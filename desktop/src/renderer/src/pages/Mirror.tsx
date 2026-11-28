@@ -25,7 +25,7 @@ function codecFromSps(config: Uint8Array): string {
 
 export function Mirror() {
   const connected = useApp((s) => s.conn.connected)
-  const [m] = useLive<MirrorState>(null, 'mirror', { state: 'off' })
+  const [m] = useLive<MirrorState>('mirrorState', 'mirror', { state: 'off' })
   const [control, setControl] = useState<boolean | null>(null)
   useEffect(() => setControl(m.state === 'on' ? (m.control ?? null) : null), [m.state, m.control])
   useEffect(() => dc.on('mirror.control', (v: boolean) => setControl(v)), [])
@@ -108,8 +108,14 @@ export function Mirror() {
     }
   }, [])
 
-  // stop mirroring when leaving the page
-  useEffect(() => () => void call('mirrorStop'), [])
+  // sharing keeps running when leaving the page (so apps open without asking "Start now?" again);
+  // it stops with Stop, when the phone disconnects, or 10 minutes after leaving this page.
+  // Coming back mid-session: ask for a fresh picture.
+  useEffect(() => {
+    call('mirrorViewing', true)
+    call('mirrorKeyframe')
+    return () => void call('mirrorViewing', false)
+  }, [])
 
   const start = (): void => {
     const q = { smooth: { maxSize: 1280, bitrate: 4_000_000, fps: 60 }, sharp: { maxSize: 1600, bitrate: 8_000_000, fps: 60 }, max: { maxSize: 2400, bitrate: 16_000_000, fps: 60 } }[quality]
