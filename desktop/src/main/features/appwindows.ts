@@ -46,7 +46,7 @@ interface AppWin {
   height: number
 }
 
-export function appWindows(ctx: Ctx, mirrorShow: () => void = () => {}): void {
+export function appWindows(ctx: Ctx, mirrorShow: () => Promise<boolean> = async () => false): void {
   const wins = new Map<string, AppWin>()
 
   // the adb serial of the phone that's linked now (several may be plugged in)
@@ -137,9 +137,11 @@ export function appWindows(ctx: Ctx, mirrorShow: () => void = () => {}): void {
   }
 
   const openByMirror = async (pkg: string, label: string): Promise<{ ok: boolean; message?: string; mirror?: boolean }> => {
+    // mirroring first: Android only shows its "Start now?" screen-share prompt while D-Connect is
+    // in front, so the app is opened once the screen is being shared
+    if (!(await mirrorShow())) return { ok: false, message: 'Screen sharing was not started on the phone. Tap "Start now" when the phone asks.' }
     const r: any = await ctx.hub.request('app.launch', { pkg }, 8000).catch(() => null)
     if (!r?.ok) return { ok: false, message: `Couldn't open ${label} on the phone. Unlock the phone and try again.` }
-    mirrorShow()
     return { ok: true, mirror: true }
   }
 

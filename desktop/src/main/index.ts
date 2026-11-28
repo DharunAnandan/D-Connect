@@ -388,9 +388,25 @@ app.whenReady().then(async () => {
   })
   bluetooth(ctx)
   // Apps without USB debugging: the phone's screen in the Mirror page (started if it isn't)
-  appWindows(ctx, () => {
+  appWindows(ctx, async () => {
     focusMain('/mirror')
-    if (!handlers.get('mirrorActive')?.()) handlers.get('mirrorStart')?.({})
+    if (handlers.get('mirrorActive')?.()) return true
+    // ask the phone to share its screen, and wait for the answer (up to a minute)
+    const answer = new Promise<boolean>((resolve) => {
+      const t = setTimeout(() => done(false), 60000)
+      const on = (type: string): void => {
+        if (type === 'mirror.started') done(true)
+        else if (type === 'mirror.denied' || type === 'mirror.error' || type === 'mirror.stopped') done(false)
+      }
+      const done = (v: boolean): void => {
+        clearTimeout(t)
+        hub.off('message', on)
+        resolve(v)
+      }
+      hub.on('message', on)
+    })
+    handlers.get('mirrorStart')?.({})
+    return answer
   })
   sound(ctx)
   updates(ctx)
