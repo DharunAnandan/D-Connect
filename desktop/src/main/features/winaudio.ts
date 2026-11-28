@@ -205,7 +205,7 @@ export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m
             kind: 'info',
             title: 'Call audio stays on the phone',
             body: lastReason === 'no-link'
-              ? 'Windows has no call-audio device for the phone. In Windows Settings → Bluetooth & devices, check the phone shows "Connected", and on the phone turn on "Phone calls" for this PC in its Bluetooth settings.'
+              ? "Windows lets only Microsoft's Phone Link take a phone's Bluetooth call audio, so the call stays on the phone here. (On Ubuntu, calls play on the laptop.)"
               : `Windows couldn't open the phone's call audio (${lastReason || 'no answer'}). Details are in call-route.log in D-Connect's settings folder.`,
             ttl: 20000
           })
