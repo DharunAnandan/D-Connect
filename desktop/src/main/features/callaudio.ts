@@ -97,8 +97,25 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     const ids = mods.filter((l) => /dconnect_call_(mic|speaker|ai)/.test(l)).map((l) => l.split('\t')[0]).filter((x) => /^\d+$/.test(x))
     for (const id of ids.sort((a, b) => +b - +a)) await sh('pactl', ['unload-module', id])
   }
+  // A quiet laptop mic (e.g. 27%) arrives too faint, and the AI noise filter then cuts the voice:
+  // during a call it's raised to 100%, and put back afterwards
+  let micRestore: { name: string; pct: number } | null = null
+  const micUp = async (name: string): Promise<void> => {
+    const pct = Number(/(\d+)%/.exec(await sh('pactl', ['get-source-volume', name]))?.[1] ?? 100)
+    if (pct >= 80) return
+    if (!micRestore) micRestore = { name, pct }
+    await sh('pactl', ['set-source-volume', name, '100%'])
+    routeLog(`mic was at ${pct}%: raised to 100% for the call`)
+  }
+  const micBack = (): void => {
+    const r = micRestore
+    micRestore = null
+    if (r) void sh('pactl', ['set-source-volume', r.name, `${r.pct}%`])
+  }
+
   const stopBridges = (): void => {
     for (const b of bridges) b.kill()
+    if (!bridging) micBack()
     // unload this bridge's voice processing (not a newer one started right after)
     const mod = ecModule
     if (!bridging && (mod || rnnModules.length)) {
@@ -286,7 +303,7 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
       return id
     }
     const out = await load(['module-null-sink', 'sink_name=dconnect_call_mic_ai', 'rate=48000', 'channels=1', `sink_properties='device.description="D-Connect call mic (AI noise removal)"'`])
-    const fx = out && (await load(['module-ladspa-sink', 'sink_name=dconnect_call_ai_in', 'sink_master=dconnect_call_mic_ai', 'label=noise_suppressor_mono', `plugin=${plugin}`, `control=${ctx.store.get('callNoiseVad') ?? 60},200,0,0,0`]))
+    const fx = out && (await load(['module-ladspa-sink', 'sink_name=dconnect_call_ai_in', 'sink_master=dconnect_call_mic_ai', 'label=noise_suppressor_mono', `plugin=${plugin}`, `control=${ctx.store.get('callNoiseVad') ?? 35},200,0,0,0`]))
     const loop = fx && (await load(['module-loopback', `source=${from}`, 'sink=dconnect_call_ai_in', 'channels=1', 'latency_msec=10', 'source_dont_move=true', 'sink_dont_move=true']))
     if (!loop) {
       for (const m of rnnModules.reverse()) await sh('pactl', ['unload-module', m])
@@ -304,6 +321,7 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
   }
   const doStartCallBridges = async (): Promise<void> => {
     stopBridges()
+    await micUp(await realMic())
     const vp = await startVoiceProcessing() // falls back to the plain devices if unavailable
     // drop the virtual speaker left from older versions so WirePlumber picks the tunnel
     const old = (await pwDump()).find((o) => o.info?.props?.['node.name'] === 'dconnect-call-speaker' && o.info?.props?.['factory.name'] === 'support.null-audio-sink')

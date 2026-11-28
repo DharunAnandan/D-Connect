@@ -167,8 +167,8 @@ export function Settings() {
         {settings.callNoiseAi !== false && (
           <Row icon={Mic} title="Strength" body="Strong removes more noise; if the start of your words gets cut, go lighter. Applies from the next call.">
             <div className="flex rounded-full bg-white/[0.06] p-1 ring-1 ring-white/10">
-              {[{ v: 40, l: 'Light' }, { v: 60, l: 'Normal' }, { v: 80, l: 'Strong' }].map((o) => (
-                <button key={o.v} onClick={() => setSetting('callNoiseVad', o.v)} className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${Number(settings.callNoiseVad ?? 60) === o.v ? 'bg-white text-ink-950' : 'text-white/60 hover:text-white'}`}>{o.l}</button>
+              {[{ v: 20, l: 'Light' }, { v: 35, l: 'Normal' }, { v: 60, l: 'Strong' }].map((o) => (
+                <button key={o.v} onClick={() => setSetting('callNoiseVad', o.v)} className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${Number(settings.callNoiseVad ?? 35) === o.v ? 'bg-white text-ink-950' : 'text-white/60 hover:text-white'}`}>{o.l}</button>
               ))}
             </div>
           </Row>

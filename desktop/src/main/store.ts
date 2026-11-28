@@ -42,7 +42,8 @@ export const DEFAULTS = {
   bgStyle: 'auto', // auto (aurora, mesh, starry in turn) | aurora | mesh | stars | solid
   notifOpenInWindow: true, // clicking a phone notification opens that app in a window on this PC
   callNoiseAi: true, // RNNoise on the laptop mic during calls (after the WebRTC filter)
-  callNoiseVad: 60, // RNNoise voice threshold %: higher cuts more background, too high clips soft speech
+  vadScale2: false, // callNoiseVad moved to the gentler scale below
+  callNoiseVad: 35, // RNNoise voice threshold %: higher cuts more background, too high clips soft speech
   phoneAudioVolume: 100, // loudness of the phone's music on this PC (0-200%)
   phoneAudioOnPc: true, // play the phone's media (Spotify, YouTube...) through this PC's speaker
   proximityLock: false,
@@ -86,6 +87,12 @@ export class Store extends EventEmitter {
       // first run
     }
     this.data = { ...structuredClone(DEFAULTS), ...saved }
+    // the voice threshold scale moved down (60 cut quiet voices): Light/Normal/Strong 40/60/80 -> 20/35/60
+    if (!this.data.vadScale2) {
+      const v = Number(this.data.callNoiseVad)
+      this.data.callNoiseVad = v >= 80 ? 60 : v >= 60 ? 35 : v >= 40 ? 20 : v
+      this.data.vadScale2 = true
+    }
   }
 
   get<K extends SettingKey>(k: K): Settings[K] {
