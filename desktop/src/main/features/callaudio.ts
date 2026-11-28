@@ -442,8 +442,9 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
   let watching = false
   setInterval(async () => {
     // any time the phone sends call audio here (phone calls, and app calls like Teams that use
-    // this PC as their Bluetooth headset), bridge it
-    if (watching || !ctx.hub.session) return
+    // this PC as their Bluetooth headset), bridge it. Also when the phone's D-Connect is linked to
+    // another PC: its Bluetooth may still be connected here, and then the call's sound is here.
+    if (watching) return
     watching = true
     try {
       const n = await pwPhone()
