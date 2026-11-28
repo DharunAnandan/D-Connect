@@ -188,9 +188,9 @@ app.whenReady().then(async () => {
     toastWin?.focus()
   })
   ctx.handle('toastsEmpty', () => toastWin?.hide())
-  // Clicking a phone notification: open that app in its own window on this PC and go straight to
-  // what the notification is about (the chat...). Needs app windows (USB debugging); otherwise
-  // the Notifications page.
+  // Clicking a phone notification: open that app (its own window with USB debugging; otherwise on
+  // the phone, shown here by mirroring) and go straight to what it's about (the chat...). If that
+  // fails, the Notifications page.
   const openNotification = async (key: string, pkg: string, app: string): Promise<void> => {
     if (store.get('notifOpenInWindow') !== false && pkg) {
       const r: any = await handlers.get('openPhoneApp')?.(pkg, app).catch(() => null)
