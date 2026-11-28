@@ -66,7 +66,9 @@ export function system(ctx: Ctx, findPc: (on: boolean) => void): void {
         } else {
           const file = await screenRecorder.stop()
           recording = false
-          ctx.toast({ kind: 'info', title: 'Screen recording saved', body: file ? path.basename(file) + ' in Videos → D-Connect' : 'Saved in Videos → D-Connect.', ttl: 8000, actions: file ? [{ id: `open-path:${path.dirname(file)}`, label: 'Show folder' }] : undefined })
+          ctx.toast(file
+            ? { kind: 'info', title: 'Screen recording saved', body: path.basename(file) + ' in Videos → D-Connect', ttl: 8000, actions: [{ id: `open-path:${path.dirname(file)}`, label: 'Show folder' }] }
+            : { kind: 'info', title: "Couldn't record the screen", body: 'Nothing was captured. Try again; if it keeps happening, restart D-Connect.', ttl: 8000 })
         }
       } catch {
         recording = false

@@ -11,9 +11,17 @@ let file = ''
 let done: ((f: string) => void) | null = null
 
 ipcMain.on('dc-rec-chunk', (_e, buf: ArrayBuffer) => out?.write(Buffer.from(buf)))
-ipcMain.on('dc-rec-end', () => {
+ipcMain.on('dc-rec-end', (_e, err?: string) => {
   const f = file
-  out?.end(() => done?.(f))
+  // nothing captured: remove the empty file and say so
+  out?.end(() => {
+    if (err || (fs.existsSync(f) && fs.statSync(f).size === 0)) {
+      try {
+        fs.rmSync(f)
+      } catch {}
+      done?.('')
+    } else done?.(f)
+  })
   out = null
   win?.destroy()
   win = null
@@ -23,7 +31,10 @@ const PAGE = `<script>
 const { ipcRenderer } = require('electron')
 let rec
 ipcRenderer.on('start', async (_e, id, w, h) => {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: w, maxHeight: h, maxFrameRate: 30 } } })
+  let stream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: w, maxHeight: h, maxFrameRate: 30 } } })
+  } catch (e) { return ipcRenderer.send('dc-rec-end', String(e)) }
   rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 8000000 })
   rec.ondataavailable = async (e) => { if (e.data.size) ipcRenderer.send('dc-rec-chunk', await e.data.arrayBuffer()) }
   rec.onstop = () => { stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ipcRenderer.send('dc-rec-end'), 300) }
@@ -45,7 +56,10 @@ export const screenRecorder = {
     file = path.join(dir, `Screen recording ${stamp}.webm`)
     out = fs.createWriteStream(file)
     win = new BrowserWindow({ show: false, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } })
-    await win.loadURL('data:text/html,' + encodeURIComponent(PAGE))
+    // a real file, not a data: address: data: pages get no screen capture (navigator.mediaDevices)
+    const page = path.join(app.getPath('userData'), 'screen-recorder.html')
+    fs.writeFileSync(page, PAGE)
+    await win.loadFile(page)
     const scale = d.scaleFactor || 1
     win.webContents.send('start', src.id, Math.round(d.size.width * scale), Math.round(d.size.height * scale))
   },
