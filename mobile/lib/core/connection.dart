@@ -26,7 +26,8 @@ class Link extends ChangeNotifier {
   String via = 'wifi';
   int rtt = 0;
   String? error;
-  PairedPc? pc;
+  PairedPc? pc; // the PC in use now
+  List<PairedPc> pcs = []; // every PC this phone is paired with (switch between them)
   late String deviceId;
   String deviceName = 'Android';
   String model = '';
@@ -66,6 +67,10 @@ class Link extends ChangeNotifier {
     await prefs.setString('deviceId', deviceId);
     final saved = prefs.getString('pc');
     if (saved != null) pc = PairedPc.fromJson(jsonDecode(saved));
+    try {
+      pcs = ((jsonDecode(prefs.getString('pcs') ?? '[]') as List).map((e) => PairedPc.fromJson(Map<String, dynamic>.from(e)))).toList();
+    } catch (_) {}
+    if (pc != null && !pcs.any((x) => x.id == pc!.id)) pcs.add(pc!); // from before the list existed
     final info = await Native.deviceInfo();
     deviceName = prefs.getString('deviceName') ?? info['name'] ?? 'Android';
     model = info['model'] ?? '';
@@ -112,7 +117,35 @@ class Link extends ChangeNotifier {
       await prefs.remove('pc');
     } else {
       await prefs.setString('pc', jsonEncode(pc!.toJson()));
+      final i = pcs.indexWhere((x) => x.id == pc!.id);
+      if (i >= 0) {
+        pcs[i] = pc!;
+      } else {
+        pcs.add(pc!);
+      }
     }
+    await prefs.setString('pcs', jsonEncode(pcs.map((x) => x.toJson()).toList()));
+  }
+
+  // use another paired PC: disconnect from this one and connect to that one
+  Future<void> switchTo(PairedPc other) async {
+    if (pc?.id == other.id) return;
+    stop();
+    pc = other;
+    await _savePc();
+    state = LinkState.searching;
+    error = null;
+    notifyListeners();
+    _attempt = 0;
+    if (!offline) start();
+  }
+
+  // forget a PC that isn't in use (the one in use: forget())
+  Future<void> forgetPc(String id) async {
+    if (pc?.id == id) return forget();
+    pcs.removeWhere((x) => x.id == id);
+    await _savePc();
+    notifyListeners();
   }
 
   // ---------------------------------------------------------------- pairing
@@ -142,12 +175,17 @@ class Link extends ChangeNotifier {
     return false;
   }
 
+  // forget the PC in use; another paired PC (the one used most recently) takes over, if any
   Future<void> forget() async {
     stop();
-    pc = null;
+    final gone = pc?.id;
+    pcs.removeWhere((x) => x.id == gone);
+    pcs.sort((a, b) => b.lastSeen.compareTo(a.lastSeen));
+    pc = pcs.isEmpty ? null : pcs.first;
     await _savePc();
-    state = LinkState.unpaired;
+    state = pc == null ? LinkState.unpaired : LinkState.searching;
     notifyListeners();
+    if (pc != null && !offline) start();
   }
 
   // ---------------------------------------------------------------- the loop
@@ -294,12 +332,15 @@ class Link extends ChangeNotifier {
       await sub.cancel();
       ws.close();
       if (error != null && token == null && !pcIsOffline) {
-        // the PC forgot us: stop trying with a dead key
+        // the PC forgot us: stop trying with a dead key (another paired PC takes over, if any)
         _running = false;
-        state = LinkState.unpaired;
-        pc = null;
-        await _savePc();
-        notifyListeners();
+        if (pc?.id == target.id) {
+          await forget();
+        } else {
+          pcs.removeWhere((x) => x.id == target.id);
+          await _savePc();
+          notifyListeners();
+        }
       }
       return false;
     }

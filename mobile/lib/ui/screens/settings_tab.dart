@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/connection.dart';
+import '../../core/protocol.dart';
 import '../../core/updates.dart';
 import '../widgets/update_gate.dart';
 import '../widgets/permissions.dart';
@@ -31,26 +32,62 @@ class _SettingsTabState extends State<SettingsTab> {
           Text('Give D-Connect what each feature needs', style: TextStyle(color: C.muted)),
         ]),
         children: [
-          const SectionTitle('Linked PC'),
+          const SectionTitle('Your PCs'),
           Glass(
-            child: Row(children: [
-              const Icon(Icons.laptop_rounded, color: C.cyanSoft),
-              const SizedBox(width: 12),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(Link.I.pc?.name ?? '—', style: const TextStyle(fontWeight: FontWeight.w600)), Text(Link.I.connected ? 'Connected over ${Link.I.via == 'usb' ? 'USB' : 'Wi-Fi'}' : 'Not connected', style: const TextStyle(color: C.muted, fontSize: 12))])),
-              TextButton(
-                onPressed: () async {
-                  final y = await showDialog<bool>(
-                    context: context,
-                    builder: (c) => AlertDialog(
-                      backgroundColor: C.ink800,
-                      title: const Text('Unlink this PC?'),
-                      content: const Text('You can pair again any time by scanning its code.'),
-                      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Unlink', style: TextStyle(color: C.rose)))],
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Column(children: [
+              for (final p in Link.I.pcs)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(children: [
+                    Icon(Icons.laptop_rounded, color: p.id == Link.I.pc?.id ? C.cyanSoft : Colors.white38),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(
+                          p.id != Link.I.pc?.id
+                              ? 'Paired'
+                              : Link.I.connected
+                                  ? 'In use · ${Link.I.via == 'usb' ? 'USB' : 'Wi-Fi'}'
+                                  : Link.I.offline
+                                      ? 'In use · offline'
+                                      : 'In use · looking for it',
+                          style: TextStyle(color: p.id == Link.I.pc?.id && Link.I.connected ? C.mint : C.muted, fontSize: 12),
+                        ),
+                      ]),
                     ),
-                  );
-                  if (y == true) Link.I.forget();
+                    if (p.id != Link.I.pc?.id) TextButton(onPressed: () => Link.I.switchTo(p), child: const Text('Switch', style: TextStyle(color: C.cyan, fontWeight: FontWeight.w700))),
+                    IconButton(
+                      tooltip: 'Unlink',
+                      icon: const Icon(Icons.link_off_rounded, size: 20, color: C.rose),
+                      onPressed: () async {
+                        final y = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            backgroundColor: C.ink800,
+                            title: Text('Unlink ${p.name}?'),
+                            content: const Text('You can pair again any time by scanning its code.'),
+                            actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Unlink', style: TextStyle(color: C.rose)))],
+                          ),
+                        );
+                        if (y == true) Link.I.forgetPc(p.id);
+                      },
+                    ),
+                  ]),
+                ),
+              // another PC: scan its code; this one stays in the list
+              TextButton.icon(
+                onPressed: () async {
+                  final r = await Navigator.of(context).pushNamed('/scan');
+                  if (r is! String) return;
+                  final code = PairPayload.parse(r);
+                  if (code == null) return;
+                  final ok = await Link.I.pair(code);
+                  if (!ok && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Link.I.error ?? 'Could not connect.')));
                 },
-                child: const Text('Unlink', style: TextStyle(color: C.rose)),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Pair another PC'),
               ),
             ]),
           ),

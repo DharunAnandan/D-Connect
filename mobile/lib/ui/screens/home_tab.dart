@@ -288,7 +288,37 @@ class _PcCard extends StatelessWidget {
               if (on) ...[const SizedBox(width: 6), Pill(link.via == 'usb' ? 'USB' : 'Wi-Fi${link.rtt > 0 ? ' · ${link.rtt} ms' : ''}', color: link.via == 'usb' ? C.violetSoft : C.cyan)],
             ]),
             const SizedBox(height: 8),
-            Text(link.pc?.name ?? 'Your PC', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Row(children: [
+              Flexible(child: Text(link.pc?.name ?? 'Your PC', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+              // more than one paired PC: switch between them here
+              if (link.pcs.length > 1)
+                IconButton(
+                  tooltip: 'Switch PC',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.swap_horiz_rounded, color: C.cyan),
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    backgroundColor: C.ink850,
+                    builder: (c) => SafeArea(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Padding(padding: EdgeInsets.fromLTRB(20, 18, 20, 6), child: Align(alignment: Alignment.centerLeft, child: Text('Switch PC', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)))),
+                        for (final p in link.pcs)
+                          ListTile(
+                            leading: Icon(Icons.laptop_rounded, color: p.id == link.pc?.id ? C.cyan : Colors.white54),
+                            title: Text(p.name),
+                            subtitle: Text(p.id == link.pc?.id ? 'In use' : 'Tap to switch', style: const TextStyle(color: C.muted)),
+                            trailing: p.id == link.pc?.id ? const Icon(Icons.check_rounded, color: C.mint) : null,
+                            onTap: () {
+                              Navigator.pop(c);
+                              link.switchTo(p);
+                            },
+                          ),
+                        const SizedBox(height: 8),
+                      ]),
+                    ),
+                  ),
+                ),
+            ]),
             if (link.standby) ...[
               const SizedBox(height: 4),
               Text('The PC is using ${link.activeElsewhere ?? 'another phone'} right now.', style: const TextStyle(color: C.muted, fontSize: 12)),
