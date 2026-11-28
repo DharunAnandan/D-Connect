@@ -35,16 +35,17 @@ ipcMain.on('dc-rec-end', (_e, err?: string) => {
 const PAGE = `<script>
 const { ipcRenderer } = require('electron')
 let rec
-ipcRenderer.on('start', async (_e, id, w, h) => {
+// asked for as a screen share; D-Connect answers it with the screen (setDisplayMediaRequestHandler)
+window.startRec = async (w, h) => {
   let stream
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: w, maxHeight: h, maxFrameRate: 30 } } })
+    stream = await navigator.mediaDevices.getDisplayMedia({ audio: false, video: { width: w, height: h, frameRate: 30 } })
   } catch (e) { return ipcRenderer.send('dc-rec-end', String(e)) }
   rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 8000000 })
   rec.ondataavailable = async (e) => { if (e.data.size) ipcRenderer.send('dc-rec-chunk', await e.data.arrayBuffer()) }
   rec.onstop = () => { stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ipcRenderer.send('dc-rec-end'), 300) }
   rec.start(1000)
-})
+}
 ipcRenderer.on('stop', () => rec && rec.state !== 'inactive' && rec.stop())
 </script>`
 
@@ -66,7 +67,10 @@ export const screenRecorder = {
     fs.writeFileSync(page, PAGE)
     await win.loadFile(page)
     const scale = d.scaleFactor || 1
-    win.webContents.send('start', src.id, Math.round(d.size.width * scale), Math.round(d.size.height * scale))
+    // the screen share request from the page gets this screen, with no picker
+    win.webContents.session.setDisplayMediaRequestHandler((_req, cb) => cb({ video: src }))
+    // run as if clicked: Chromium only allows a screen share after a user action
+    await win.webContents.executeJavaScript(`startRec(${Math.round(d.size.width * scale)}, ${Math.round(d.size.height * scale)})`, true)
   },
   stop(): Promise<string> {
     return new Promise((resolve) => {
