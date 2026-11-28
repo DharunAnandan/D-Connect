@@ -4,7 +4,7 @@ A checklist for a session working on the Windows PC (for example Claude Code ove
 
 | Feature | Code | Status |
 |---|---|---|
-| Call audio on "This PC" | `desktop/src/main/features/winaudio.ts` (a hidden window bridges the phone's *Hands-Free AG Audio* devices to the PC speaker/mic) | **Blocked by Windows**: Windows 11 drops the phone's HFP link unless an app registers via `PhoneLineTransportDevice.RegisterApp`, and that returns `DeniedBySystem` / E_ACCESSDENIED for anything but Phone Link (tested on build 26300). Possible route: the `phoneLineTransportManagement` restricted capability in a packaged (MSIX) build; untested |
+| Call audio on "This PC" | `desktop/src/main/features/winaudio.ts` (a hidden window bridges the phone's *Hands-Free AG Audio* devices to the PC speaker/mic) | **Blocked by Windows**: Windows 11 drops the phone's HFP link unless an app registers via `PhoneLineTransportDevice.RegisterApp`, and that returns `DeniedBySystem` / E_ACCESSDENIED for anything but Phone Link (tested on build 26300). Also denied for a side-loaded MSIX declaring the `phoneLineTransportManagement` restricted capability (packaged: true, DeniedBySystem), so a Store build wouldn't get it either |
 | Phone music on the PC | `desktop/resources/win/phone-audio.ps1` (AudioPlaybackConnection, Windows 10 2004+) | untested |
 | Sound mixer / per-app volume | `desktop/resources/win/mixer.ps1` (Core Audio via a C# class) | works |
 | Screen recording | `desktop/src/main/features/screenrec.ts` (desktopCapturer + MediaRecorder) | **Broken on Windows**: inside the app the screen-share request is refused (`NotAllowedError`) or never reaches `setDisplayMediaRequestHandler`, though the same capture works in a standalone Electron script on the same PC. See `screen-record.log` |

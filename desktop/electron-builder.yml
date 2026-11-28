@@ -49,9 +49,9 @@ appx:
   backgroundColor: transparent
   languages: [en-US]
   # full trust (desktop app) + accepting the phone's connection on the local network
-  # phoneLineTransportManagement: lets D-Connect keep the phone's Bluetooth calls link (Windows
-  # otherwise reserves it for Phone Link). A restricted capability: Store review must approve it.
-  capabilities: [runFullTrust, internetClientServer, privateNetworkClientServer, phoneLineTransportManagement]
+  # (phoneLineTransportManagement was tried for the phone's calls link: Windows still denies it,
+  # tested on Windows 11 build 26300, so it's not declared)
+  capabilities: [runFullTrust, internetClientServer, privateNetworkClientServer]
   artifactName: D-Connect-${version}-microsoft-store.${ext}
 nsis:
   oneClick: false
