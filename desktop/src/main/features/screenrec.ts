@@ -32,8 +32,17 @@ ipcMain.on('dc-rec-end', (_e, err?: string) => {
   win = null
 })
 
+// the page has no Node access (the standard, isolated setup: screen capture is refused to pages
+// with Node access on Windows); a tiny preload passes only these three messages
+const PRELOAD = `const { contextBridge, ipcRenderer } = require('electron')
+contextBridge.exposeInMainWorld('rec', {
+  chunk: (b) => ipcRenderer.send('dc-rec-chunk', b),
+  end: (err) => ipcRenderer.send('dc-rec-end', err),
+  onStop: (f) => ipcRenderer.on('stop', () => f())
+})`
+
 const PAGE = `<script>
-const { ipcRenderer } = require('electron')
+const ipcRenderer = { send: (ch, v) => (ch === 'dc-rec-chunk' ? window.rec.chunk(v) : window.rec.end(v)) }
 let rec
 // asked for as a screen share; D-Connect answers it with the screen (setDisplayMediaRequestHandler)
 window.startRec = async (w, h) => {
@@ -46,14 +55,14 @@ window.startRec = async (w, h) => {
   rec.onstop = () => { stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ipcRenderer.send('dc-rec-end'), 300) }
   rec.start(1000)
 }
-ipcRenderer.on('stop', () => rec && rec.state !== 'inactive' && rec.stop())
+window.rec.onStop(() => rec && rec.state !== 'inactive' && rec.stop())
 </script>`
 
 export const screenRecorder = {
   async start(): Promise<void> {
     if (win) return
     const d = screen.getPrimaryDisplay()
-    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+    const sources = await desktopCapturer.getSources({ types: ['screen'] })
     const src = sources.find((s) => s.display_id === String(d.id)) || sources[0]
     if (!src) throw new Error('no screen')
     const dir = path.join(app.getPath('videos'), 'D-Connect')
@@ -61,7 +70,9 @@ export const screenRecorder = {
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)
     file = path.join(dir, `Screen recording ${stamp}.webm`)
     out = fs.createWriteStream(file)
-    win = new BrowserWindow({ show: false, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } })
+    const preload = path.join(app.getPath('userData'), 'screen-recorder-preload.js')
+    fs.writeFileSync(preload, PRELOAD)
+    win = new BrowserWindow({ show: false, webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } })
     // a real file, not a data: address: data: pages get no screen capture (navigator.mediaDevices)
     const page = path.join(app.getPath('userData'), 'screen-recorder.html')
     fs.writeFileSync(page, PAGE)
