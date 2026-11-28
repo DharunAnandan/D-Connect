@@ -40,7 +40,7 @@ export function Apps() {
 
   return (
     <div className="mx-auto w-full max-w-[1680px]">
-      <PageHeader icon={LayoutGrid} title="Apps" subtitle="Each app opens in its own window and runs on its own screen, so your phone stays free">
+      <PageHeader icon={LayoutGrid} title="Apps" subtitle="Click an app to use it here: it opens on the phone and shows in Screen. (With USB debugging on, each app gets its own window instead.)">
         <div className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/35" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search apps" className="field w-56 pl-9" />

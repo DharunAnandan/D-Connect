@@ -163,6 +163,13 @@ object Bridge {
             "callMute" -> { Telephony.mute(ctx, a("muted") == true); result.success(null) }
             // photos
             "apps" -> bg(result) { AppsList.list(ctx) }
+            // open an app on this phone (Apps on the PC without USB debugging: shown by mirroring)
+            "launchApp" -> {
+                val i = ctx.packageManager.getLaunchIntentForPackage(a("pkg") as String)
+                result.success(i != null && try {
+                    ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)); true
+                } catch (_: Exception) { false })
+            }
             "photos" -> bg(result) { Photos.list(ctx, (a("offset") as Number).toInt(), (a("limit") as Number).toInt(), a("kind") as String?, a("bucket") as String?) }
             "albums" -> bg(result) { Photos.albums(ctx, a("kind") as String?) }
             "photoFile" -> bg(result) { Photos.file(ctx, a("id").toString()) }

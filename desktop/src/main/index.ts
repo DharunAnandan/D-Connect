@@ -387,7 +387,11 @@ app.whenReady().then(async () => {
     emit('findpc', on)
   })
   bluetooth(ctx)
-  appWindows(ctx)
+  // Apps without USB debugging: the phone's screen in the Mirror page (started if it isn't)
+  appWindows(ctx, () => {
+    focusMain('/mirror')
+    if (!handlers.get('mirrorActive')?.()) handlers.get('mirrorStart')?.({})
+  })
   sound(ctx)
   updates(ctx)
   ctx.handle('quit', () => { quitting = true; app.quit() })

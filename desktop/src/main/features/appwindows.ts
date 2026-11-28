@@ -46,7 +46,7 @@ interface AppWin {
   height: number
 }
 
-export function appWindows(ctx: Ctx): void {
+export function appWindows(ctx: Ctx, mirrorShow: () => void = () => {}): void {
   const wins = new Map<string, AppWin>()
 
   // the adb serial of the phone that's linked now (several may be plugged in)
@@ -136,6 +136,13 @@ export function appWindows(ctx: Ctx): void {
     if (!w.win.isDestroyed()) w.win.destroy()
   }
 
+  const openByMirror = async (pkg: string, label: string): Promise<{ ok: boolean; message?: string; mirror?: boolean }> => {
+    const r: any = await ctx.hub.request('app.launch', { pkg }, 8000).catch(() => null)
+    if (!r?.ok) return { ok: false, message: `Couldn't open ${label} on the phone. Unlock the phone and try again.` }
+    mirrorShow()
+    return { ok: true, mirror: true }
+  }
+
   const open = async (pkg: string, label: string): Promise<{ ok: boolean; message?: string; reused?: boolean }> => {
     // already open: bring that window to the front
     for (const w of wins.values()) {
@@ -145,8 +152,10 @@ export function appWindows(ctx: Ctx): void {
         return { ok: true, reused: true }
       }
     }
-    const { serial, error } = await serialForPhone()
-    if (!serial) return { ok: false, message: error }
+    const { serial } = await serialForPhone()
+    // No USB debugging (the normal case for most people): open the app on the phone and show it
+    // through screen mirroring, which needs only Screen control. (Separate app windows need adb.)
+    if (!serial) return openByMirror(pkg, label)
     // the server deletes its own file when it exits (cleanup), so copy it every time (90 KB)
     const pushed = await run(['-s', serial, 'push', resource('scrcpy/scrcpy-server'), REMOTE_JAR], 30000)
     if (pushed.code !== 0) return { ok: false, message: 'Could not copy the app-window helper to the phone.' }

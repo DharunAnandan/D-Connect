@@ -26,6 +26,7 @@ export function mirror(ctx: Ctx, video: (header: any, payload: Buffer) => void):
     active = false
     ctx.emit('mirror', { state: 'off' })
   })
+  ctx.handle('mirrorActive', () => active)
   ctx.handle('mirrorStart', (o: { maxSize?: number; bitrate?: number; fps?: number }) => {
     ctx.emit('mirror', { state: 'starting' })
     ctx.hub.send('mirror.start', { maxSize: o?.maxSize ?? 1600, bitrate: o?.bitrate ?? 8_000_000, fps: o?.fps ?? 60 })

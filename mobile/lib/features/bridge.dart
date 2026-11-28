@@ -65,6 +65,9 @@ class Bridge {
         // photos
         case 'apps.list':
           link.reply(m, 'apps', {'apps': await Native.list('apps')});
+        case 'app.launch':
+          final ok = await Native.call<bool>('launchApp', {'pkg': d['pkg']});
+          if (m.id != null) link.reply(m, 'app.launch', {'ok': ok == true});
         case 'photos.get':
           link.reply(m, 'photos.list', {'items': await Native.list('photos', {'offset': d['offset'] ?? 0, 'limit': d['limit'] ?? 48, 'kind': d['kind'], 'bucket': d['bucket']})});
         case 'photos.albums':
