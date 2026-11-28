@@ -9,7 +9,7 @@
 // Music: Windows 10 2004+ can be a Bluetooth speaker for the phone (AudioPlaybackConnection),
 // through a small PowerShell helper (resources/win/phone-audio.ps1).
 import { app, BrowserWindow, ipcMain, session } from 'electron'
-import { ChildProcessWithoutNullStreams, spawn } from 'child_process'
+import { ChildProcessWithoutNullStreams, execFile, spawn } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -111,6 +111,59 @@ export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m
       fs.appendFileSync(f, `${new Date().toISOString()} ${line}\n`)
     } catch {}
   }
+  // PowerShell one-liners (Bluetooth state on Windows)
+  const psOut = (cmd: string): Promise<string> =>
+    new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 15000 }, (_e, out) => resolve(String(out || '').trim())))
+  // this PC's Bluetooth address (its Bluetooth network adapter has the radio's address)
+  const pcAddress = async (): Promise<string | null> => {
+    const mac = await psOut("(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object InterfaceDescription -match 'Bluetooth' | Select-Object -First 1).MacAddress")
+    return /^([0-9A-F]{2}[-:]){5}[0-9A-F]{2}$/i.test(mac) ? mac.replace(/-/g, ':').toUpperCase() : null
+  }
+  // is the phone paired with Windows? (a Bluetooth device named like it)
+  let phoneBtName = ''
+  ctx.hub.on('message', (type, data) => {
+    if (type === 'bt.info' && data?.name) phoneBtName = String(data.name)
+  })
+  const paired = async (): Promise<boolean> => {
+    const names = [phoneBtName, ctx.hub.session?.device.name || ''].filter(Boolean).map((n) => n.replace(/'/g, "''"))
+    if (!names.length) return false
+    const q = names.map((n) => `$_.FriendlyName -eq '${n}'`).join(' -or ')
+    return (await psOut(`@(Get-PnpDevice -Class Bluetooth -ErrorAction SilentlyContinue | Where-Object { ${q} }).Count`)) !== '0'
+  }
+  const agReady = async (): Promise<boolean> => {
+    const w = await getBridge()
+    const got = once<{ kind: string; label: string }[]>('cb-devices', 8000)
+    w.webContents.send('devices')
+    return ((await got) || []).some((d) => /\bAG Audio\b|Audio Gateway/i.test(d.label))
+  }
+  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+  // No call link yet: pair the phone with Windows if needed, then wait for its call-audio devices
+  const linkUp = async (): Promise<boolean> => {
+    if (!(await paired())) {
+      const addr = await pcAddress()
+      if (!addr) return false
+      ctx.toast({ kind: 'info', title: 'Connecting your phone for calls', body: 'Tap Pair on the phone, and Allow/Yes on this PC when Windows asks. This is needed once.', ttl: 30000 })
+      routeLog(`pairing with Windows (${addr})`)
+      ctx.hub.send('bt.pair', { address: addr })
+      let ok = false
+      for (let i = 0; i < 45 && !ok; i++) {
+        await wait(2000)
+        ok = await paired()
+      }
+      routeLog(`paired: ${ok}`)
+      if (!ok) return false
+    }
+    // Windows connects the phone's hands-free link by itself after pairing; nudge the phone once
+    for (let i = 0; i < 15; i++) {
+      if (await agReady()) return true
+      if (i === 3) {
+        const addr = await pcAddress()
+        if (addr) await ctx.hub.request('bt.refresh', { address: addr }, 8000).catch(() => null)
+      }
+      await wait(2000)
+    }
+    return false
+  }
   let lastReason = ''
   const startBridge = async (): Promise<boolean> => {
     const w = await getBridge()
@@ -133,7 +186,9 @@ export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m
       if (r === 'pc') {
         // ask the phone's call screen too (needs screen control), then open the call's sound devices
         await ctx.hub.request('call.control', { action: 'audio-pc', target: os.hostname() }, 8000).catch(() => null)
-        const ok = await startBridge()
+        let ok = await startBridge()
+        // no call link: connect it first (pairing once if needed), then try again
+        if (!ok && lastReason === 'no-link' && (await linkUp())) ok = await startBridge()
         route = ok ? 'pc' : phoneSaid || 'phone'
         if (!ok)
           ctx.toast({

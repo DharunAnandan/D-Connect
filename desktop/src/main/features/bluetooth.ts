@@ -251,6 +251,10 @@ export async function fixCallLink(ctx: Ctx, phoneNames: string[]): Promise<{ ok:
   }
 }
 
+// pair the phone with this PC now (the phone asks to confirm; this PC accepts by itself). Set up by
+// bluetooth(); used when a call should move here but the phone was never paired
+export let pairPhoneNow: () => Promise<boolean> = async () => false
+
 export function bluetooth(ctx: Ctx): void {
   // after the switch, offer to fix snaps that lost the mic (e.g. Teams)
   ctx.handle('snapsNeedingMic', () => (process.platform === 'linux' ? snapsNeedingMic() : []))
@@ -266,7 +270,18 @@ export function bluetooth(ctx: Ctx): void {
   ctx.handle('btSetupAudio', () => setupAudio((step) => ctx.emit('bt.progress', step)))
   // Pair without touching Bluetooth settings: the PC tells the phone its address, the phone
   // starts bonding (both show a confirm prompt), then the PC trusts and connects it for calls.
-  ctx.handle('btPairPhone', async () => {
+  pairPhoneNow = async () => {
+    const r: any = await handlerPair()
+    if (!r?.ok) return false
+    // wait for the phone to finish pairing (up to 90 s)
+    for (let i = 0; i < 45; i++) {
+      await new Promise((res) => setTimeout(res, 2000))
+      const st = await status(names()).catch(() => null)
+      if (st?.phone?.paired) return true
+    }
+    return false
+  }
+  const handlerPair = async (): Promise<{ ok: boolean; message?: string }> => {
     await sh('bluetoothctl', ['power', 'on'])
     await sh('bluetoothctl', ['pairable', 'on'])
     await sh('bluetoothctl', ['discoverable', 'on'])
@@ -278,7 +293,8 @@ export function bluetooth(ctx: Ctx): void {
     ctx.hub.send('bt.pair', { address })
     ctx.emit('bt.progress', 'Confirm the pairing on your phone…')
     return { ok: true }
-  })
+  }
+  ctx.handle('btPairPhone', () => handlerPair())
   let agent: import('child_process').ChildProcessWithoutNullStreams | null = null
   let agentTimer: NodeJS.Timeout | null = null
   const stopAgent = (): void => {

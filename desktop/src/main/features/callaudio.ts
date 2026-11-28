@@ -13,7 +13,7 @@ import fs from 'fs'
 import path from 'path'
 import { app } from 'electron'
 import type { Ctx } from '../context'
-import { callLinkUp, fixCallLink } from './bluetooth'
+import { callLinkUp, fixCallLink, pairPhoneNow } from './bluetooth'
 import { winCallAudio } from './winaudio'
 
 function sh(cmd: string, args: string[], timeout = 6000): Promise<string> {
@@ -135,8 +135,17 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
 
   const toPc = async (): Promise<boolean> => {
     lastRouteResult = null
+    // never paired over Bluetooth: pair first (the phone asks to confirm), then carry on
+    let addr = await phoneAddress()
+    if (!addr) {
+      ctx.toast({ kind: 'info', title: 'Connecting your phone for calls', body: 'Tap Pair on the phone when it asks. This is needed once.', ttl: 20000 })
+      if (await pairPhoneNow()) addr = await phoneAddress()
+      if (!addr) {
+        lastError = 'The phone wasn\'t paired over Bluetooth. Tap Pair on the phone when it asks, then try This PC again.'
+        return false
+      }
+    }
     // make sure the phone's hands-free call link is open (phones don't always open it themselves)
-    const addr = await phoneAddress()
     if (addr && !(await callLinkUp(addr))) {
       const r = await fixCallLink(ctx, [ctx.hub.session?.device.name || ''])
       if (!r.ok) {
