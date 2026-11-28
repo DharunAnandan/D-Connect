@@ -21,7 +21,7 @@ export function Battery() {
   const low = Number(settings.lowBatteryAlert ?? 20)
   const target = Number(settings.chargeAlert ?? 100)
   const pcLow = Number(settings.pcLowAlert ?? 20)
-  const pcTarget = Number(settings.pcChargeAlert ?? 0)
+  const pcTarget = Number(settings.pcChargeAlert ?? 100)
 
   return (
     <motion.div variants={list} initial="initial" animate="animate" className="mx-auto w-full max-w-[1680px]">

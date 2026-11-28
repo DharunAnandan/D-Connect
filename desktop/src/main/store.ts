@@ -42,7 +42,8 @@ export const DEFAULTS = {
   bgStyle: 'auto', // auto (aurora, mesh, starry in turn) | aurora | mesh | stars | solid
   notifOpenInWindow: true, // clicking a phone notification opens that app in a window on this PC
   callNoiseAi: true, // RNNoise on the laptop mic during calls (after the WebRTC filter)
-  vadScale2: false, // callNoiseVad moved to the gentler scale below
+  vadScale2: false,
+  pcChargeOn: false, // the laptop's charge alert, switched on once (it used to start off) // callNoiseVad moved to the gentler scale below
   callNoiseVad: 35, // RNNoise voice threshold %: higher cuts more background, too high clips soft speech
   phoneAudioVolume: 100, // loudness of the phone's music on this PC (0-200%)
   phoneAudioOnPc: true, // play the phone's media (Spotify, YouTube...) through this PC's speaker
@@ -52,7 +53,7 @@ export const DEFAULTS = {
   chargeAlert: 100, // alert when charging reaches this % (0 = off), e.g. 80 to protect the battery
   pcBatteryAlert: true, // also alert when this laptop's own battery runs low
   pcLowAlert: 20, // the laptop's low level (0 = off)
-  pcChargeAlert: 0, // alert when the laptop charges to this % (0 = off)
+  pcChargeAlert: 100, // alert when the laptop charges to this % (0 = off)
   pcAlertsToPhone: true, // laptop battery alerts also show on the phone
   dndSync: true,
   commands: [] as { id: string; name: string; icon: string; cmd: string }[],
@@ -92,6 +93,10 @@ export class Store extends EventEmitter {
       const v = Number(this.data.callNoiseVad)
       this.data.callNoiseVad = v >= 80 ? 60 : v >= 60 ? 35 : v >= 40 ? 20 : v
       this.data.vadScale2 = true
+    }
+    if (!this.data.pcChargeOn) {
+      if (!Number(this.data.pcChargeAlert)) this.data.pcChargeAlert = 100
+      this.data.pcChargeOn = true
     }
   }
 

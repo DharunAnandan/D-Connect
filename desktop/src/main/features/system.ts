@@ -214,7 +214,7 @@ export function system(ctx: Ctx, findPc: (on: boolean) => void): void {
   let pcPrev: number | null = null
   // the laptop's battery alerts: on this PC, and on the phone too when that's on
   const pcAlert = (tag: string, title: string, body: string): void => {
-    ctx.toast({ kind: 'battery', title, body, ttl: 12000 })
+    ctx.toast({ id: tag, kind: 'battery', title, body, ttl: 12000 })
     if (ctx.store.get('pcAlertsToPhone') !== false && ctx.hub.session) ctx.hub.send('pc.alert', { tag, title, body })
   }
   if (process.platform === 'linux' || process.platform === 'win32') {
@@ -227,6 +227,11 @@ export function system(ctx: Ctx, findPc: (on: boolean) => void): void {
         pcLowAlerted = true
         pcAlert('pc-low', `Laptop battery low · ${b.level}%`, 'Plug in the laptop charger.')
       }
+      // plugged in: take the low-battery alert away, here and on the phone
+      if (b.charging && pcLowAlerted) {
+        ctx.emit('toast.remove', 'pc-low')
+        if (ctx.hub.session) ctx.hub.send('pc.alert.clear', { tag: 'pc-low' })
+      }
       if (b.charging || b.level > low + 3) pcLowAlerted = false
       const target = Number(ctx.store.get('pcChargeAlert') ?? 0)
       if (target && b.charging && b.level >= target && !pcFullAlerted && pcPrev !== null && pcPrev < target) {
@@ -235,7 +240,7 @@ export function system(ctx: Ctx, findPc: (on: boolean) => void): void {
       }
       if (!b.charging || b.level < target - 3) pcFullAlerted = false
       pcPrev = b.level
-    }, 60000)
+    }, 20000)
   }
 
   ctx.hub.on('message', (type, data) => {

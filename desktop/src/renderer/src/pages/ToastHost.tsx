@@ -56,15 +56,18 @@ export function ToastHost() {
     timers.current.set(t.id, window.setTimeout(() => remove(t.id), t.ttl || (t.reply ? 12000 : 7000)))
   }
 
-  useEffect(
-    () =>
+  useEffect(() => {
+    const offs = [
+      // an alert that no longer applies (e.g. low battery, now charging)
+      dc.on('toast.remove', (id: string) => remove(id)),
       dc.on('toast', (t: T) => {
         sfx.notify()
         setToasts((x) => [t, ...x.filter((y) => y.id !== t.id)].slice(0, 4))
         schedule(t)
-      }),
-    []
-  )
+      })
+    ]
+    return () => offs.forEach((o) => o())
+  }, [])
   // pause the clocks while the pointer is over the stack
   useEffect(() => {
     if (hover || replying) for (const id of timers.current.keys()) clearTimeout(timers.current.get(id))

@@ -119,6 +119,7 @@ object Bridge {
             "openSetting" -> { openSetting(a("which") as String); result.success(null) }
             "vibrate" -> { Haptics.vibrate(ctx, (a("pattern") as List<*>).map { (it as Number).toLong() }.toLongArray()); result.success(null) }
             "pcAlert" -> { Notifs.pcAlert(ctx, a("title") as String, a("body") as String? ?: "", a("tag") as String? ?: "pc"); result.success(null) }
+            "pcAlertClear" -> { Notifs.pcAlertClear(ctx, a("tag") as String); result.success(null) }
             "addTile" -> {
                 // Android 13+: the system's own "Add tile?" prompt; older phones add it by hand
                 if (Build.VERSION.SDK_INT >= 33) {

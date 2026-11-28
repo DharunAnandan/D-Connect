@@ -61,6 +61,10 @@ object Notifs {
         ctx.getSystemService(NotificationManager::class.java).notify(EYE_ID, n)
     }
 
+    // the PC says an alert no longer applies (e.g. its charger was plugged in)
+    fun pcAlertClear(ctx: Context, tag: String) =
+        ctx.getSystemService(NotificationManager::class.java).cancel(1000 + (tag.hashCode() and 0xfff))
+
     // an alert from the PC (e.g. its battery is low), as a normal phone notification
     fun pcAlert(ctx: Context, title: String, body: String, tag: String) {
         val n = NotificationCompat.Builder(ctx, ALERT)
