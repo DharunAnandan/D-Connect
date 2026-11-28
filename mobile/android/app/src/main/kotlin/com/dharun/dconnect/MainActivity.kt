@@ -89,7 +89,12 @@ class MainActivity : FlutterActivity() {
         pendingMirrorOpts = opts
         val mpm = getSystemService(MediaProjectionManager::class.java)
         @Suppress("DEPRECATION")
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_MIRROR)
+        // Android 14+: ask for the whole screen only. Otherwise it offers "one app" and then an
+        // app list, which doesn't fit: the app to show is opened after sharing starts.
+        val ask = if (android.os.Build.VERSION.SDK_INT >= 34)
+            mpm.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
+        else mpm.createScreenCaptureIntent()
+        startActivityForResult(ask, REQ_MIRROR)
     }
 
     @Deprecated("Deprecated in Java")
