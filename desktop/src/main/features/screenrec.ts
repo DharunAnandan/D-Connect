@@ -13,7 +13,12 @@ let done: ((f: string) => void) | null = null
 ipcMain.on('dc-rec-chunk', (_e, buf: ArrayBuffer) => out?.write(Buffer.from(buf)))
 ipcMain.on('dc-rec-end', (_e, err?: string) => {
   const f = file
-  // nothing captured: remove the empty file and say so
+  // nothing captured: remove the empty file and say so (the reason goes to screen-record.log)
+  if (err) {
+    try {
+      fs.appendFileSync(path.join(app.getPath('userData'), 'screen-record.log'), `${new Date().toISOString()} ${err}\n`)
+    } catch {}
+  }
   out?.end(() => {
     if (err || (fs.existsSync(f) && fs.statSync(f).size === 0)) {
       try {
