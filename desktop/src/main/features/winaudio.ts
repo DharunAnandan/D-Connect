@@ -23,9 +23,10 @@ const resource = (...p: string[]): string => path.join(app.isPackaged ? path.joi
 // the hidden window that joins the call's sound devices to this PC's speaker and mic
 const BRIDGE = `<script>
 const { ipcRenderer } = require('electron')
-// the phone's call-audio devices: "Hands-Free AG Audio" on most PCs; some name them after the
-// phone ("Headset (OnePlus ...)"), so the phone's name also counts
-const isAG = (l, phone) => /hands-?free|AG Audio/i.test(l || '') || (!!phone && (l || '').toLowerCase().includes(phone))
+// the phone's call-audio devices: Windows names them "... Hands-Free AG Audio" (AG = the phone's
+// side of a call). Earbuds also have "... Hands-Free" devices, so plain "Hands-Free" isn't enough;
+// the phone's full name counts too.
+const isAG = (l, phone) => /\bAG Audio\b|Audio Gateway/i.test(l || '') || (!!phone && phone.length > 3 && (l || '').toLowerCase().includes(phone))
 let streams = [], players = []
 async function unlock() { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()) } catch (e) {} }
 async function list() { await unlock(); return (await navigator.mediaDevices.enumerateDevices()).map((d) => ({ kind: d.kind, id: d.deviceId, label: d.label })) }
@@ -54,13 +55,17 @@ ipcRenderer.on('start', async (_e, o) => {
 
 export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: boolean) => void } {
   // the hidden window may use the microphone and sound devices
-  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media' || perm === 'notifications' || perm === 'clipboard-read' || perm === 'clipboard-sanitized-write'))
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media' || perm === 'notifications' || perm === 'clipboard-read' || perm === 'clipboard-sanitized-write' || perm === 'speaker-selection'))
 
   let bridge: BrowserWindow | null = null
   const getBridge = async (): Promise<BrowserWindow> => {
     if (bridge && !bridge.isDestroyed()) return bridge
     bridge = new BrowserWindow({ show: false, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } })
-    await bridge.loadURL('data:text/html,' + encodeURIComponent(BRIDGE))
+    // a real file, not a data: address: Chromium gives no microphone or speaker access
+    // (navigator.mediaDevices) to data: pages
+    const page = path.join(app.getPath('userData'), 'call-bridge.html')
+    fs.writeFileSync(page, BRIDGE)
+    await bridge.loadFile(page)
     return bridge
   }
   const once = <T>(channel: string, ms: number): Promise<T | null> =>
@@ -86,7 +91,7 @@ export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m
   let inDev: string | null = null
   let bridged = false
   let busy = Promise.resolve()
-  const phoneName = (): string => (ctx.hub.session?.device.name || '').toLowerCase().split(' ')[0]
+  const phoneName = (): string => (ctx.hub.session?.device.name || '').toLowerCase().trim()
   const emitRoute = (): void => ctx.emit('call.route', route)
 
   // a small log for diagnosing call audio on Windows (%APPDATA%\D-Connect\call-route.log)
@@ -175,7 +180,7 @@ export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m
     const w = await getBridge()
     const got = once<{ kind: string; id: string; label: string }[]>('cb-devices', 8000)
     w.webContents.send('devices')
-    const all = ((await got) || []).filter((d) => d.id !== 'default' && d.id !== 'communications' && !/hands-?free|AG Audio/i.test(d.label) && !(phoneName() && d.label.toLowerCase().includes(phoneName())))
+    const all = ((await got) || []).filter((d) => d.id !== 'default' && d.id !== 'communications' && !/\bAG Audio\b|Audio Gateway/i.test(d.label) && !(phoneName().length > 3 && d.label.toLowerCase().includes(phoneName())))
     const outputs = all.filter((d) => d.kind === 'audiooutput').map((d) => ({ name: d.id, label: d.label || 'Speaker' }))
     const inputs = all.filter((d) => d.kind === 'audioinput').map((d) => ({ name: d.id, label: d.label || 'Microphone' }))
     return { outputs, inputs, out: outDev || outputs[0]?.name || null, in: inDev || inputs[0]?.name || null }
