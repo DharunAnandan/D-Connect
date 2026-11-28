@@ -35,14 +35,14 @@ ipcMain.on('dc-rec-end', (_e, err?: string) => {
 // the page has no Node access (the standard, isolated setup: screen capture is refused to pages
 // with Node access on Windows); a tiny preload passes only these three messages
 const PRELOAD = `const { contextBridge, ipcRenderer } = require('electron')
-contextBridge.exposeInMainWorld('rec', {
+contextBridge.exposeInMainWorld('dcRec', {
   chunk: (b) => ipcRenderer.send('dc-rec-chunk', b),
   end: (err) => ipcRenderer.send('dc-rec-end', err),
   onStop: (f) => ipcRenderer.on('stop', () => f())
 })`
 
 const PAGE = `<script>
-const ipcRenderer = { send: (ch, v) => (ch === 'dc-rec-chunk' ? window.rec.chunk(v) : window.rec.end(v)) }
+const ipcRenderer = { send: (ch, v) => (ch === 'dc-rec-chunk' ? window.dcRec.chunk(v) : window.dcRec.end(v)) }
 let rec
 // asked for as a screen share; D-Connect answers it with the screen (setDisplayMediaRequestHandler)
 window.startRec = async (w, h) => {
@@ -55,7 +55,7 @@ window.startRec = async (w, h) => {
   rec.onstop = () => { stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ipcRenderer.send('dc-rec-end'), 300) }
   rec.start(1000)
 }
-window.rec.onStop(() => rec && rec.state !== 'inactive' && rec.stop())
+window.dcRec.onStop(() => rec && rec.state !== 'inactive' && rec.stop())
 </script>`
 
 export const screenRecorder = {
