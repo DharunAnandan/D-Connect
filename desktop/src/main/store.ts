@@ -97,6 +97,7 @@ export class Store extends EventEmitter {
     if (!this.data.pcChargeOn) {
       if (!Number(this.data.pcChargeAlert)) this.data.pcChargeAlert = 100
       this.data.pcChargeOn = true
+      this.save()
     }
   }
 
