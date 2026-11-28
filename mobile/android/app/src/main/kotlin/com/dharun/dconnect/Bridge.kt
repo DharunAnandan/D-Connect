@@ -202,8 +202,17 @@ object Bridge {
             main.post { act.requestMirror(opts) }
             mapOf("ok" to true)
         } else {
-            // Android won't let us pop the consent dialog from the background: ask with a notification
-            Notifs.mirrorRequest(ctx, opts)
+            // In the background Android normally blocks the screen-share prompt. With Screen control
+            // on (an accessibility service the system has bound) D-Connect may come to the front
+            // itself and show it; otherwise ask with a notification.
+            val opened = ControlService.instance != null && try {
+                ctx.startActivity(android.content.Intent(ctx, MainActivity::class.java)
+                    .setAction(MainActivity.ACTION_REQUEST_MIRROR)
+                    .putExtra("opts", opts)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                true
+            } catch (_: Exception) { false }
+            if (!opened) Notifs.mirrorRequest(ctx, opts)
             mapOf("ok" to true, "pending" to true)
         }
     }

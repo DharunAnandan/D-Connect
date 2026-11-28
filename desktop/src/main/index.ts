@@ -396,7 +396,7 @@ app.whenReady().then(async () => {
       const t = setTimeout(() => done(false), 60000)
       const on = (type: string): void => {
         if (type === 'mirror.started') done(true)
-        else if (type === 'mirror.denied' || type === 'mirror.error' || type === 'mirror.stopped') done(false)
+        else if (type === 'mirror.denied' || type === 'mirror.error') done(false) // not 'stopped': an earlier session ending
       }
       const done = (v: boolean): void => {
         clearTimeout(t)
