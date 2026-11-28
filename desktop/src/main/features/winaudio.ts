@@ -248,6 +248,20 @@ export function winCallAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m
     void setRoute(null)
   })
 
+  // Ask Windows to keep the phone's calls link for D-Connect (it drops it otherwise). Allowed only
+  // for some apps; the answer goes to call-route.log. Packaged (Store) builds declare the
+  // capability that may allow it.
+  let registeredFor = ''
+  const registerCallLink = (): void => {
+    const name = ctx.hub.session?.device.name || ''
+    if (!name || registeredFor === name) return
+    registeredFor = name
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', resource('win', 'call-link.ps1')], { windowsHide: true, timeout: 30000 }, (_e, out) => {
+      routeLog(`call link registration: ${String(out || 'no answer').trim().replace(/\s+/g, ' ')} (packaged: ${!!(process as any).windowsStore})`)
+    })
+  }
+  ctx.hub.on('connected', () => setTimeout(registerCallLink, 4000))
+
   ctx.handle('callRoute', () => route)
   ctx.handle('setCallRoute', (r: CallRoute) => setRoute(r))
   ctx.handle('callDevices', async () => {
