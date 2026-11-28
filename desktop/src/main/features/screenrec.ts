@@ -79,7 +79,12 @@ export const screenRecorder = {
     await win.loadFile(page)
     const scale = d.scaleFactor || 1
     // the screen share request from the page gets this screen, with no picker
-    win.webContents.session.setDisplayMediaRequestHandler((_req, cb) => cb({ video: src }))
+    win.webContents.session.setDisplayMediaRequestHandler((req, cb) => {
+      try {
+        fs.appendFileSync(path.join(app.getPath('userData'), 'screen-record.log'), `${new Date().toISOString()} share asked by ${req.securityOrigin || req.frame?.url || '?'}; giving ${src.id}\n`)
+      } catch {}
+      cb({ video: src })
+    })
     // run as if clicked: Chromium only allows a screen share after a user action
     await win.webContents.executeJavaScript(`startRec(${Math.round(d.size.width * scale)}, ${Math.round(d.size.height * scale)})`, true)
   },
