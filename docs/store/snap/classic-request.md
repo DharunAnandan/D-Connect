@@ -26,7 +26,9 @@ D-Connect is a phone-to-PC companion (similar to Microsoft Phone Link) that link
 
 If some of this can be done under strict confinement with specific interfaces, I'm happy to adjust. Please advise which parts.
 
-The app is open source; no data leaves the user's phone and PC (no servers or accounts).
+No data leaves the user's phone and PC (no servers or accounts). The source is public on GitHub.
+
+Uploaded revisions waiting for review: https://dashboard.snapcraft.io/snaps/d-connect/
 
 Thank you!
 ```
