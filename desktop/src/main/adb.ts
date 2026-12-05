@@ -6,13 +6,16 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 
-// adb: the copy bundled with the Windows installer, an Android SDK, or whatever is on PATH
+// adb: the copy bundled with the Windows installer, an Android SDK, the copy bundled with the
+// Linux packages, or whatever is on PATH
 export function adbPath(): string {
   const candidates = [
     process.platform === 'win32' && process.resourcesPath && path.join(process.resourcesPath, 'win', 'adb', 'adb'),
     process.env.ANDROID_HOME && path.join(process.env.ANDROID_HOME, 'platform-tools', 'adb'),
     process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk', 'platform-tools', 'adb'),
     path.join(os.homedir(), 'Android', 'Sdk', 'platform-tools', 'adb'),
+    // the copy bundled with the Linux packages (needed in the snap, which can't see the host's)
+    process.platform === 'linux' && process.resourcesPath && path.join(process.resourcesPath, 'linux', 'adb', 'adb'),
     '/usr/bin/adb',
     '/usr/local/bin/adb'
   ].filter(Boolean) as string[]

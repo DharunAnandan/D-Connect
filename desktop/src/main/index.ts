@@ -3,6 +3,7 @@ import os from 'os'
 import path from 'path'
 import fs from 'fs'
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, Tray } from 'electron'
+import './snap' // first: in the Snap Store version, point bundled tools at the real sound servers
 import QRCode from 'qrcode'
 import { pairUri, type CallState, type EyeResult } from '@shared/protocol'
 import { loadIdentity } from './cert'

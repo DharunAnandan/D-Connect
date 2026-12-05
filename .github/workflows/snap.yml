@@ -1,0 +1,51 @@
+# Builds only the snap from the chosen branch or tag and uploads it to the Snap Store, without
+# touching the GitHub release or the other stores. For snap-only fixes that keep the same version
+# (the store gives every upload its own revision number). Run it from the Actions tab.
+name: Snap only
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Snap Store channel to release to'
+        required: true
+        default: 'stable'
+        type: choice
+        options: [stable, candidate, beta, edge]
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    runs-on: ubuntu-22.04
+    defaults: { run: { working-directory: desktop } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - run: sudo apt-get update && sudo snap install snapcraft --classic
+      - run: npm ci
+      - name: adb for Linux (app windows and USB mode; the snap can't use the host's)
+        run: |
+          curl -sSLo pt.zip https://dl.google.com/android/repository/platform-tools-latest-linux.zip
+          unzip -q pt.zip -d pt
+          mkdir -p resources-linux/adb
+          cp pt/platform-tools/adb pt/platform-tools/NOTICE.txt resources-linux/adb/
+      - run: npx electron-vite build
+      # snapcraft 9 dropped the "snap" command electron-builder still calls; then pack the folder
+      # electron-builder prepared with "pack" instead
+      - name: Build the snap
+        env:
+          SNAP_DESTRUCTIVE_MODE: 'true'
+        run: |
+          npx electron-builder --linux snap --x64 --publish never || true
+          if ! ls dist/*.snap >/dev/null 2>&1; then
+            v=$(node -p "require('./package.json').version")
+            (cd dist/__snap-amd64 && snapcraft pack --destructive-mode --output "../d-connect_${v}_amd64.snap")
+          fi
+          ls -l dist/*.snap
+      - name: Upload to the Snap Store
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: snapcraft upload --release=${{ inputs.channel }} dist/*.snap

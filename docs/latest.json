@@ -1,8 +1,8 @@
 {
   "desktop": {
-    "latest": "1.0.2",
+    "latest": "1.0.4",
     "min": "0.1.0",
-    "notes": "Microsoft Store support and small improvements.",
+    "notes": "Battery alerts clear when you plug in, Do Not Disturb for the PC, private pop-ups, and fixes.",
     "page": "https://snapcraft.io/d-connect",
     "deb": "https://snapcraft.io/d-connect",
     "appimage": "https://snapcraft.io/d-connect",
@@ -10,9 +10,9 @@
     "snap": "https://snapcraft.io/d-connect"
   },
   "android": {
-    "latest": "1.0.2",
+    "latest": "1.0.4",
     "min": "0.1.0",
-    "notes": "Clear explanations before each permission, and better privacy for screen control.",
+    "notes": "Switch between several PCs, stop Find my phone from either device, and fixes.",
     "apk": "https://play.google.com/store/apps/details?id=com.dharun.dconnect",
     "play": "https://play.google.com/store/apps/details?id=com.dharun.dconnect"
   }

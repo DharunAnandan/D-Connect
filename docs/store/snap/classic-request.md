@@ -32,3 +32,23 @@ Uploaded revisions waiting for review: https://dashboard.snapcraft.io/snaps/d-co
 
 Thank you!
 ```
+
+## Outcome (Dec 2026)
+Classic was refused; the reviewer suggested strict confinement with specific interfaces. D-Connect now ships as a
+**strict** snap (see `desktop/electron-builder.yml`):
+- pactl / pw-cli / pw-dump / pw-link, bluetoothctl and python3 are staged in the snap; adb is Google's platform-tools copy
+- host setup for calls (apt, WirePlumber config, systemd drop-in, uinput udev rule) is `resources/linux/setup-call-audio.sh`,
+  which the user runs once; Settings shows the command
+- interfaces: pulseaudio, audio-record, pipewire, bluez, bluetooth-control, uinput, raw-usb, login-session-control,
+  shutdown, upower-observe, network-bind. Settings → Snap permissions shows which are connected and the `snap connect` command
+
+**Reply on the forum topic**
+```
+Thanks a lot for the detailed pointers! I've moved D-Connect to strict confinement: the audio tools,
+bluetoothctl and adb are now shipped inside the snap, it uses the pulseaudio, audio-record, pipewire,
+bluez, bluetooth-control, uinput, raw-usb, login-session-control and shutdown interfaces, and the
+one-time host setup for call audio (WirePlumber config, systemd drop-in) is a script the user runs
+themselves. The classic request can be closed.
+
+Later I may ask for auto-connection of uinput / bluez / pipewire in a separate request.
+```

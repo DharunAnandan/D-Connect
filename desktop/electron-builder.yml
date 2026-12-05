@@ -13,10 +13,21 @@ linux:
       StartupWMClass: d-connect
       Name: D-Connect
   executableArgs: ['--ozone-platform=x11']
+  # adb for app windows and USB mode (downloaded by the release workflow; Apache-2.0). The snap
+  # can't use the host's adb, the .deb and AppImage then don't need one installed.
+  extraResources:
+    - from: resources-linux
+      to: linux
+      filter: ['**/*']
 appImage:
   artifactName: D-Connect-${version}-linux-x86_64.${ext}
-# Snap Store (Ubuntu App Center). Classic confinement: D-Connect loads PulseAudio modules for calls,
-# talks to BlueZ, sends input through /dev/uinput and runs adb, which strict snaps can't do.
+# Snap Store (Ubuntu App Center), strict confinement (classic was refused). What the host did for
+# the .deb is bundled or asked for instead:
+#  - pactl / pw-cli / pw-dump / pw-link, bluetoothctl and python3 (uinput helper) are staged;
+#    adb comes from Google's platform-tools (resources-linux, downloaded by the release workflow)
+#  - host setup for calls (apt, WirePlumber config, systemd) is a script the user runs once:
+#    resources/linux/setup-call-audio.sh (Settings shows the command)
+#  - connections that aren't automatic are listed in Settings → Snap permissions
 snap:
   title: 'D-Connect: Phone to PC Link'
   summary: Your phone, right on your PC
@@ -27,7 +38,138 @@ snap:
     and keyboard, media control, find my phone, PC actions from the phone, battery alerts and
     20-20-20 eye care. Private by design: no accounts or servers; everything stays between your
     phone and your PC over an encrypted local connection. Get the phone app from Google Play.
-  confinement: classic
+  confinement: strict
+  plugs:
+    - default
+    - network-bind
+    - upower-observe
+    - audio-record
+    - pipewire
+    - bluez
+    - bluetooth-control
+    - uinput
+    - raw-usb
+    - login-session-control
+    - shutdown
+  stagePackages:
+    - default
+    - pulseaudio-utils
+    - pipewire-bin
+    - libpipewire-0.3-modules
+    - libspa-0.2-modules
+    - bluez
+    - python3
+  # electron-builder's own list minus usr/bin, usr/sbin, usr/share and python (the bundled tools
+  # live there); the libraries still come from the GNOME runtime snap
+  appPartStage:
+    - '-usr/share/doc'
+    - '-usr/share/man'
+    - '-usr/share/locale'
+    - '-usr/share/lintian'
+    - '-usr/share/bug'
+    - '-usr/share/bash-completion'
+    - '-usr/share/zsh'
+    - '-var/lib/ucf'
+    - '-usr/include'
+    - '-usr/lib/X11'
+    - '-usr/lib/*/libicudata.*'
+    - '-usr/lib/*/libicui18n.*'
+    - '-usr/lib/*/libgtk-*'
+    - '-usr/lib/*/libgdk-*'
+    - '-usr/lib/*/glib-*'
+    - '-usr/lib/*/gtk-*'
+    - '-usr/lib/*/gdk-*'
+    - '-usr/lib/*/krb5'
+    - '-usr/lib/systemd'
+    - '-usr/lib/glib-networking'
+    - '-usr/lib/dconf'
+    - '-usr/lib/*/avahi'
+    - '-usr/lib/*/gio'
+    - '-usr/lib/*/libatk*'
+    - '-usr/lib/*/libatspi*'
+    - '-usr/lib/*/libavahi*'
+    - '-usr/lib/*/libcairo*'
+    - '-usr/lib/*/libcolordprivate*'
+    - '-usr/lib/*/libcolord*'
+    - '-usr/lib/*/libcroco*'
+    - '-usr/lib/*/libcups*'
+    - '-usr/lib/*/libdatrie*'
+    - '-usr/lib/*/libdconf*'
+    - '-usr/lib/*/libepoxy*'
+    - '-usr/lib/*/libexpatw*'
+    - '-usr/lib/*/libffi*'
+    - '-usr/lib/*/libfontconfig*'
+    - '-usr/lib/*/libfreetype*'
+    - '-usr/lib/*/libgdk_pixbuf*'
+    - '-usr/lib/*/libgdk_pixbuf_xlib*'
+    - '-usr/lib/*/libgio*'
+    - '-usr/lib/*/libglib*'
+    - '-usr/lib/*/libgmodule*'
+    - '-usr/lib/*/libgmp*'
+    - '-usr/lib/*/libgnutls*'
+    - '-usr/lib/*/libgobject*'
+    - '-usr/lib/*/libgraphite2*'
+    - '-usr/lib/*/libgssapi_krb5*'
+    - '-usr/lib/*/libgthread*'
+    - '-usr/lib/*/libharfbuzz*'
+    - '-usr/lib/*/libhogweed*'
+    - '-usr/lib/*/libicuio*'
+    - '-usr/lib/*/libicutest*'
+    - '-usr/lib/*/libicutu*'
+    - '-usr/lib/*/libicuuc*'
+    - '-usr/lib/*/libidn2*'
+    - '-usr/lib/*/libjbig*'
+    - '-usr/lib/*/libjpeg*'
+    - '-usr/lib/*/libjson*'
+    - '-usr/lib/*/libk5crypto*'
+    - '-usr/lib/*/libkrb5*'
+    - '-usr/lib/*/libkrb5support*'
+    - '-usr/lib/*/liblcms2*'
+    - '-usr/lib/*/libnettle*'
+    - '-usr/lib/*/libp11*'
+    - '-usr/lib/*/libpango*'
+    - '-usr/lib/*/libpangocairo*'
+    - '-usr/lib/*/libpangoft2*'
+    - '-usr/lib/*/libpixman*'
+    - '-usr/lib/*/libpng16*'
+    - '-usr/lib/*/libproxy*'
+    - '-usr/lib/*/librest*'
+    - '-usr/lib/*/librsvg*'
+    - '-usr/lib/*/libsecret*'
+    - '-usr/lib/*/libsoup*'
+    - '-usr/lib/*/libsqlite3*'
+    - '-usr/lib/*/libtasn1*'
+    - '-usr/lib/*/libthai*'
+    - '-usr/lib/*/libtiff*'
+    - '-usr/lib/*/libunistring*'
+    - '-usr/lib/*/libwayland*'
+    - '-usr/lib/*/libX11*'
+    - '-usr/lib/*/libXau*'
+    - '-usr/lib/*/libxcb.so*'
+    - '-usr/lib/*/libxcb-dri2*'
+    - '-usr/lib/*/libxcb-dri3*'
+    - '-usr/lib/*/libxcb-glx*'
+    - '-usr/lib/*/libxcb-present*'
+    - '-usr/lib/*/libxcb-render*'
+    - '-usr/lib/*/libxcb-shm*'
+    - '-usr/lib/*/libxcb-sync*'
+    - '-usr/lib/*/libxcb-xfixes*'
+    - '-usr/lib/*/libXcomposite*'
+    - '-usr/lib/*/libXcursor*'
+    - '-usr/lib/*/libXdamage*'
+    - '-usr/lib/*/libXdmcp*'
+    - '-usr/lib/*/libXext*'
+    - '-usr/lib/*/libXfixes*'
+    - '-usr/lib/*/libXinerama*'
+    - '-usr/lib/*/libXi*'
+    - '-usr/lib/*/libxkbcommon*'
+    - '-usr/lib/*/libxml2*'
+    - '-usr/lib/*/libXrandr*'
+    - '-usr/lib/*/libXrender*'
+  environment:
+    PIPEWIRE_MODULE_DIR: $SNAP/usr/lib/x86_64-linux-gnu/pipewire-0.3
+    SPA_PLUGIN_DIR: $SNAP/usr/lib/x86_64-linux-gnu/spa-0.2
+    PIPEWIRE_CONFIG_DIR: $SNAP/usr/share/pipewire
   grade: stable
   base: core22
   artifactName: d-connect_${version}_amd64.${ext}

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Bell, BellRing, EyeOff, MoonStar, Bluetooth, Mic, Cable, Clipboard, Copy, FolderDown, Headphones, Keyboard, Loader2, MousePointer2, Plus, Settings as Cog, Smartphone, Sparkles, Trash2, Volume2, Download } from 'lucide-react'
+import { Bell, BellRing, EyeOff, MoonStar, Bluetooth, Mic, Cable, Clipboard, Copy, FolderDown, Headphones, Keyboard, Loader2, MousePointer2, Plus, Settings as Cog, Smartphone, Sparkles, Trash2, Volume2, Download, ShieldCheck, Check, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Card, PageHeader, Pill, Row, Toggle } from '@/components/ui'
 import { call, dc } from '@/lib/api'
@@ -18,7 +18,66 @@ interface Bt {
   devices: { address: string; name: string; paired: boolean; connected: boolean }[]
   phone: { name: string; address?: string; paired: boolean; connected: boolean; callLink: boolean } | null
   canAutoSetup: boolean
+  snapSetup?: string
   ready: boolean
+}
+
+interface SnapAccess {
+  snap: boolean
+  plugs: { plug: string; why: string; connected: boolean }[]
+  command: string
+}
+
+// a command to paste into a terminal, with a copy button
+function Command({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="mt-2 flex items-start gap-2 rounded-lg bg-black/30 px-3 py-2">
+      <code className="selectable flex-1 break-all font-mono text-[11.5px] text-white/80">{text}</code>
+      <button
+        title="Copy"
+        onClick={() => {
+          navigator.clipboard.writeText(text)
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1500)
+        }}
+        className="mt-0.5 shrink-0 text-white/40 hover:text-white"
+      >
+        {copied ? <span className="text-[11px] text-mint">Copied</span> : <Copy size={13} />}
+      </button>
+    </div>
+  )
+}
+
+// Snap Store version: features that need a snap connection the user grants once
+function SnapPermissions() {
+  const [s, setS] = useState<SnapAccess | null>(null)
+  const refresh = (): void => {
+    call<SnapAccess>('snapStatus').then(setS)
+  }
+  useEffect(refresh, [])
+  if (!s?.snap) return null
+  const missing = s.plugs.filter((p) => !p.connected)
+  return (
+    <Section title="Snap permissions" icon={ShieldCheck}>
+      <div className="py-3 text-sm text-muted">
+        {missing.length ? 'Some features need a permission that snaps don\'t get by themselves. Run this once in a terminal, then press Check again.' : 'All permissions are granted.'}
+      </div>
+      <div className="grid gap-1.5 pb-2 sm:grid-cols-2">
+        {s.plugs.map((p) => (
+          <div key={p.plug} className="flex items-center gap-2 text-xs">
+            {p.connected ? <Check size={14} className="text-mint" /> : <X size={14} className="text-amber" />}
+            <span className="text-white/80">{p.why}</span>
+            <span className="font-mono text-white/35">{p.plug}</span>
+          </div>
+        ))}
+      </div>
+      {missing.length > 0 && <Command text={s.command} />}
+      <div className="py-3">
+        <Button size="sm" variant="soft" onClick={refresh}>Check again</Button>
+      </div>
+    </Section>
+  )
 }
 
 export function Settings() {
@@ -70,6 +129,8 @@ export function Settings() {
         </div>
       </Section>
 
+      <SnapPermissions />
+
       <Section title="Take calls on this PC" icon={Headphones}>
         <div className="py-3 text-sm text-muted">Your PC becomes a Bluetooth hands-free device for {conn.device?.name || 'your phone'}, so call audio comes through the laptop's speakers and mic.</div>
         {!bt ? (
@@ -95,7 +156,13 @@ export function Settings() {
                 title="Call audio support"
                 body={bt.hfpConfigured ? 'Ready. PulseAudio stays your sound system; only D-Connect calls use the hands-free link.' : 'One click sets it up. Your normal sound (PulseAudio) is not changed.'}
               >
-                {!bt.hfpConfigured && (
+                {!bt.hfpConfigured && bt.snapSetup ? (
+                  <div className="text-xs text-muted">
+                    Run this once in a terminal (it asks for your password), then press Check again:
+                    <Command text={bt.snapSetup} />
+                    <Button size="sm" variant="soft" className="mt-2" onClick={refreshBt}>Check again</Button>
+                  </div>
+                ) : !bt.hfpConfigured && (
                   <Button
                     size="sm"
                     variant="primary"
@@ -140,7 +207,7 @@ export function Settings() {
               </div>
             )}
             {(btMsg || progress) && <div className="pb-2 text-xs text-cyan-soft">{btMsg || progress}</div>}
-            {!bt.hfpConfigured && (
+            {!bt.hfpConfigured && !bt.snapSetup && (
               <details className="mb-3 rounded-xl bg-white/[0.03] px-4 py-2 text-xs ring-1 ring-white/[0.06]">
                 <summary className="cursor-pointer py-1 text-white/50">Prefer the terminal? Show the commands</summary>
                 <ol className="space-y-1.5 py-2">

@@ -6,8 +6,10 @@ import { execFile, spawn } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import { app } from 'electron'
 import type { Ctx } from '../context'
 import { adbPath } from '../adb'
+import { hostPath, inSnap, realHome, snapStatus } from '../snap'
 
 function sh(cmd: string, args: string[], timeout = 6000): Promise<string> {
   return new Promise((resolve) => execFile(cmd, args, { timeout }, (err, out, errOut) => resolve(err ? '' : out + errOut)))
@@ -23,12 +25,19 @@ export interface BtStatus {
   devices: { address: string; name: string; paired: boolean; connected: boolean }[]
   phone: { name: string; address?: string; paired: boolean; connected: boolean; callLink: boolean } | null // the phone linked to D-Connect
   canAutoSetup: boolean
+  snapSetup?: string // in the snap: the command the user runs once in a terminal
   ready: boolean
 }
 
-const WP_04 = path.join(os.homedir(), '.config/wireplumber/bluetooth.lua.d/90-enable-all.lua')
-const WP_04_ALSA = path.join(os.homedir(), '.config/wireplumber/main.lua.d/90-enable-all.lua')
-const WP_05 = path.join(os.homedir(), '.config/wireplumber/wireplumber.conf.d/51-dconnect-hfp.conf')
+// in the snap the one-click setup can't change the system, so the user runs this once instead
+export function snapSetupCommand(): string {
+  const base = app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked', 'resources') : path.join(app.getAppPath(), 'resources')
+  return `sh ${hostPath(path.join(base, 'linux', 'setup-call-audio.sh'))}`
+}
+
+const WP_04 = path.join(realHome(), '.config/wireplumber/bluetooth.lua.d/90-enable-all.lua')
+const WP_04_ALSA = path.join(realHome(), '.config/wireplumber/main.lua.d/90-enable-all.lua')
+const WP_05 = path.join(realHome(), '.config/wireplumber/wireplumber.conf.d/51-dconnect-hfp.conf')
 
 // Is the phone's hands-free control link up in PipeWire (not just its music link)?
 export async function callLinkUp(address: string): Promise<boolean> {
@@ -88,21 +97,31 @@ async function status(phoneNames: string[] = []): Promise<BtStatus> {
     devices.push({ address: m[1], name: m[2], paired: /Paired: yes/.test(di), connected: /Connected: yes/.test(di) })
   }
   const audioServer = /PipeWire/i.test(info) ? 'pipewire' : /pulseaudio/i.test(info) ? 'pulseaudio' : 'unknown'
-  const cfg = fs.existsSync(WP_04) ? fs.readFileSync(WP_04, 'utf8') : fs.existsSync(WP_05) ? fs.readFileSync(WP_05, 'utf8') : ''
-  const running = (await sh('systemctl', ['--user', 'is-active', 'pipewire', 'wireplumber'])).split('\n').filter((l) => l.trim() === 'active').length === 2
-  const hfpConfigured = /hfp_hf/.test(cfg) && running
+  let hfpConfigured: boolean
+  if (inSnap) {
+    // the snap can't read ~/.config or ask systemd: set up = PipeWire answers with WirePlumber
+    // running, and PulseAudio has the phone-quiet Bluetooth policy the setup script adds
+    const pw = await sh('pw-dump', [], 8000)
+    const mods = await sh('pactl', ['list', 'modules'])
+    hfpConfigured = /"application\.name":\s*"WirePlumber"/.test(pw) && /ag=false/.test(mods)
+  } else {
+    const cfg = fs.existsSync(WP_04) ? fs.readFileSync(WP_04, 'utf8') : fs.existsSync(WP_05) ? fs.readFileSync(WP_05, 'utf8') : ''
+    const running = (await sh('systemctl', ['--user', 'is-active', 'pipewire', 'wireplumber'])).split('\n').filter((l) => l.trim() === 'active').length === 2
+    hfpConfigured = /hfp_hf/.test(cfg) && running
+  }
   const adapter = /Controller/.test(show)
   const powered = /Powered: yes/.test(show)
   // only the phone that is linked to D-Connect, never some other paired phone
   const wanted = phoneNames.filter(Boolean).map(norm)
   const match = devices.find((d) => wanted.includes(norm(d.name)))
   const phone = wanted.length ? (match ? { ...match, callLink: await callLinkUp(match.address) } : { name: phoneNames.find(Boolean)!, paired: false, connected: false, callLink: false }) : null
-  const canAutoSetup = !!(await sh('which', ['pkexec'])).trim()
-  return { platform: 'linux', adapter, powered, audioServer, wireplumber: wpv, hfpConfigured, devices, phone, canAutoSetup, ready: adapter && powered && hfpConfigured && !!phone?.callLink }
+  const canAutoSetup = !inSnap && !!(await sh('which', ['pkexec'])).trim()
+  return { platform: 'linux', adapter, powered, audioServer, wireplumber: wpv, hfpConfigured, devices, phone, canAutoSetup, snapSetup: inSnap ? snapSetupCommand() : undefined, ready: adapter && powered && hfpConfigured && !!phone?.callLink }
 }
 
 // Snaps that can play/record through "pulseaudio" but have no "audio-record" connection.
 async function snapsNeedingMic(): Promise<string[]> {
+  if (inSnap) return [] // can't see or change other snaps from inside one
   const list = (await sh('snap', ['list'])).split('\n').slice(1).map((l) => l.split(/\s+/)[0]).filter(Boolean)
   const out: string[] = []
   for (const name of list) {
@@ -117,6 +136,7 @@ async function snapsNeedingMic(): Promise<string[]> {
 // One click instead of a terminal: apt through the system password prompt (pkexec), the
 // rest as the user. PipeWire takes over from PulseAudio right away.
 async function setupAudio(progress: (step: string) => void): Promise<{ ok: boolean; message: string }> {
+  if (inSnap) return { ok: false, message: `Run this once in a terminal, then come back: ${snapSetupCommand()}` }
   const run = (cmd: string, args: string[], timeout = 600000): Promise<{ code: number; out: string }> =>
     new Promise((resolve) => execFile(cmd, args, { timeout }, (err, out, errOut) => resolve({ code: err ? (typeof (err as any).code === 'number' ? (err as any).code : 1) : 0, out: out + errOut })))
   const need = ['pipewire', 'wireplumber', 'libspa-0.2-bluetooth', 'gstreamer1.0-pipewire', 'gstreamer1.0-pulseaudio']
@@ -187,7 +207,7 @@ monitor.bluez.properties = {
   }
   // start WirePlumber after PulseAudio, so PulseAudio's Bluetooth music endpoints come first
   // and earbuds keep going to PulseAudio; WirePlumber then only takes phone calls
-  const dropIn = path.join(os.homedir(), '.config/systemd/user/wireplumber.service.d/dconnect-order.conf')
+  const dropIn = path.join(realHome(), '.config/systemd/user/wireplumber.service.d/dconnect-order.conf')
   fs.mkdirSync(path.dirname(dropIn), { recursive: true })
   fs.writeFileSync(dropIn, '[Unit]\n# D-Connect: PulseAudio first (earbuds), WirePlumber only for phone calls\nAfter=pulseaudio.service pulseaudio.socket\nWants=pulseaudio.service\n')
   await sh('systemctl', ['--user', 'daemon-reload'], 15000)
@@ -205,7 +225,7 @@ export const PIPEWIRE_STEPS = [
 // PulseAudio must never auto-play a phone's own audio through the laptop: when it did, its
 // cork rule paused/ducked Spotify and Teams for a moment every time the phone made a sound.
 async function quietPhonesInPulse(): Promise<void> {
-  const file = path.join(os.homedir(), '.config/pulse/default.pa')
+  const file = path.join(realHome(), '.config/pulse/default.pa')
   if (!fs.existsSync(file)) {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(
@@ -355,7 +375,8 @@ export function bluetooth(ctx: Ctx): void {
     ctx.emit('bt.progress', 'Paired on the phone, but this PC hasn\'t seen it yet. Press Pair again.')
   }
   ctx.handle('btConfigure', () => configureHfp())
-  ctx.handle('btSteps', () => PIPEWIRE_STEPS)
+  ctx.handle('snapStatus', () => snapStatus())
+  ctx.handle('btSteps', () => (inSnap ? [snapSetupCommand()] : PIPEWIRE_STEPS))
   ctx.hub.on('disconnected', () => (phoneBtName = ''))
   // Open the call link: the phone re-reads this PC's capabilities, then the PC connects.
   ctx.handle('btFixCallLink', async () => {
