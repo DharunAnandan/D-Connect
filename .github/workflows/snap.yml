@@ -24,7 +24,11 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json }
-      - run: sudo apt-get update && sudo snap install snapcraft --classic
+      # snapcraft (destructive mode) also needs the runtime snaps the app plugs into
+      - run: |
+          sudo apt-get update
+          sudo snap install snapcraft --classic
+          sudo snap install gtk-common-themes gnome-3-28-1804
       - run: npm ci
       - name: adb for Linux (app windows and USB mode; the snap can't use the host's)
         run: |
@@ -42,7 +46,7 @@ jobs:
           npx electron-builder --linux snap --x64 --publish never || true
           if ! ls dist/*.snap >/dev/null 2>&1; then
             v=$(node -p "require('./package.json').version")
-            (cd dist/__snap-amd64 && snapcraft pack --destructive-mode --output "../d-connect_${v}_amd64.snap")
+            (cd dist/__snap-amd64 && sudo -E snapcraft pack --destructive-mode --output "../d-connect_${v}_amd64.snap")
           fi
           ls -l dist/*.snap
       - name: Upload to the Snap Store
