@@ -50,7 +50,6 @@ snap:
     - uinput
     - raw-usb
     - login-session-control
-    - shutdown
   stagePackages:
     - default
     - pulseaudio-utils

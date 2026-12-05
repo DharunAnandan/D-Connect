@@ -7,6 +7,7 @@ import { app, shell, powerSaveBlocker } from 'electron'
 import path from 'path'
 import type { PhoneStatus, QuickCommand } from '@shared/protocol'
 import type { Ctx } from '../context'
+import { inSnap } from '../snap'
 import { pressKeys } from './input'
 import { openUrlSafely } from '../safety'
 import { screenRecorder } from './screenrec'
@@ -98,7 +99,8 @@ export function system(ctx: Ctx, findPc: (on: boolean) => void): void {
     }
     sendCommands()
   }
-  const commands = (): QuickCommand[] => [...BUILTIN.map((c) => (c.toggle ? { ...c, on: stateOf(c.id) } : c)), ...ctx.store.get('commands').map((c) => ({ ...c, builtin: false }))]
+  // the Snap Store version can't put the PC to sleep (that permission needs a store review)
+  const commands = (): QuickCommand[] => [...BUILTIN.filter((c) => !(inSnap && c.id === 'sleep')).map((c) => (c.toggle ? { ...c, on: stateOf(c.id) } : c)), ...ctx.store.get('commands').map((c) => ({ ...c, builtin: false }))]
   const sendCommands = (): void => {
     if (ctx.hub.session) ctx.hub.send('commands.list', { commands: commands().map(({ cmd, ...c }) => c) })
   }
