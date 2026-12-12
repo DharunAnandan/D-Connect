@@ -200,8 +200,34 @@ export function system(ctx: Ctx, findPc: (on: boolean) => void): void {
     readWin()
     setInterval(readWin, 60000)
   }
+  // Snap Store version: the battery files in /sys are off limits to a snap, so the level comes
+  // from UPower over D-Bus instead (the upower-observe permission)
+  let upBattery: { level: number; charging: boolean } | null = null
+  if (inSnap) {
+    const readUp = async (): Promise<void> => {
+      try {
+        const dbus = await import('dbus-next')
+        const bus = dbus.systemBus()
+        try {
+          const obj = await bus.getProxyObject('org.freedesktop.UPower', '/org/freedesktop/UPower/devices/DisplayDevice')
+          const props = obj.getInterface('org.freedesktop.DBus.Properties')
+          const get = async (n: string): Promise<any> => (await props.Get('org.freedesktop.UPower.Device', n)).value
+          const [present, type, pct, state] = await Promise.all([get('IsPresent'), get('Type'), get('Percentage'), get('State')])
+          // Type 2 = battery; State 1 charging, 4 full, 5 pending charge (plugged in)
+          upBattery = present && type === 2 && Number.isFinite(pct) ? { level: Math.round(pct), charging: state === 1 || state === 4 || state === 5 } : null
+        } finally {
+          bus.disconnect()
+        }
+      } catch {
+        upBattery = null
+      }
+    }
+    readUp()
+    setInterval(readUp, 20000)
+  }
   const pcBattery = (): { level: number; charging: boolean } | null => {
     if (process.platform === 'win32') return winBattery
+    if (inSnap) return upBattery
     try {
       const dir = fs.readdirSync('/sys/class/power_supply').find((d) => /^BAT/.test(d))
       if (!dir) return null

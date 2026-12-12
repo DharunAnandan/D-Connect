@@ -101,7 +101,13 @@ object CallLines {
                         main.postDelayed({ resolveWaiting(ringing) }, 1500)
                         return
                     }
-                    prev == state && number == null -> return // the duplicate broadcast
+                    // the second off-hook broadcast (it carries the number): not an answer. An
+                    // outgoing call is answered when the dialer's notification says so (below).
+                    prev == state -> {
+                        val d = lines.firstOrNull { it.status == "dialing" }
+                        if (d == null || d.number != null || number == null) return
+                        d.number = number; d.name = name(number)
+                    }
                     else -> lines.filter { it.status == "dialing" }.forEach { it.status = "active" }
                 }
             }

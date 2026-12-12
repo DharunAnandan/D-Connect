@@ -153,7 +153,7 @@ export function CallCard() {
             <div className="truncate text-[13px] font-semibold">{name}</div>
             <div className="flex items-center gap-1.5 text-[11px] text-mint">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" />
-              {c.since ? duration((Date.now() - c.since) / 1000) : 'On call'}
+              {c.state === 'dialing' ? 'Calling…' : c.since ? duration((Date.now() - c.since) / 1000) : 'On call'}
               {route === 'pc' ? ' · on this PC' : route === 'speaker' ? ' · phone speaker' : ''}
             </div>
           </button>
