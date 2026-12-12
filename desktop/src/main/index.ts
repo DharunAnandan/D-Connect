@@ -1,9 +1,10 @@
 // D-Connect desktop: the main process. Starts the phone link, the features, the windows and the tray.
+import { execFile } from 'child_process'
 import os from 'os'
 import path from 'path'
 import fs from 'fs'
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, Tray } from 'electron'
-import './snap' // first: in the Snap Store version, point bundled tools at the real sound servers
+import { inSnap } from './snap' // first: in the Snap Store version, point bundled tools at the real sound servers
 import QRCode from 'qrcode'
 import { pairUri, type CallState, type EyeResult } from '@shared/protocol'
 import { loadIdentity } from './cert'
@@ -12,7 +13,7 @@ import { Discovery } from './discovery'
 import { EyeBreak } from './eyebreak'
 import { Hub, Session } from './hub'
 import { Store, type SettingKey } from './store'
-import { Usb } from './adb'
+import { Usb, adbPath } from './adb'
 import { devControl } from './devcontrol'
 import { lockNavigation, openUrlSafely } from './safety'
 import { createCallWindow, createMain, createMixerWindow, createToastWindow, fitToastWindow, showEyeBreak } from './windows'
@@ -596,6 +597,8 @@ app.whenReady().then(async () => {
     discovery.stop()
     usb.stop()
     eye.stop()
+    // the snap's own adb server would outlive the app and block snap updates ("has running apps")
+    if (inSnap) execFile(adbPath(), ['kill-server'], () => {})
   })
 })
 
