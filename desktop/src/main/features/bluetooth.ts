@@ -49,6 +49,9 @@ export async function callLinkUp(address: string): Promise<boolean> {
   } catch {}
   // ...but between calls PipeWire 0.3.x waits for that codec choice (the phone only makes it
   // when a call starts), so the link is up whenever WirePlumber holds a hands-free connection.
+  // A snap can't look at WirePlumber's sockets: there, the phone being connected over Bluetooth
+  // counts (after the setup, WirePlumber is what takes the phone's hands-free link)
+  if (inSnap) return /Connected: yes/.test(await sh('bluetoothctl', ['info', address]))
   return wirePlumberHoldsCallLink()
 }
 
