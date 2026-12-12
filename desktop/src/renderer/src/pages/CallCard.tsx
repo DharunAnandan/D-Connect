@@ -310,6 +310,7 @@ export function CallCard() {
                 <DevicePicker kind="out" value={devs.out} options={devs.outputs} onPick={(v) => pick(v, devs.in)} open={menu === 'out'} onOpen={(o) => setMenu(o ? 'out' : (m) => (m === 'out' ? null : m))} />
                 <DevicePicker kind="in" value={devs.in} options={devs.inputs} onPick={(v) => pick(devs.out, v)} open={menu === 'in'} onOpen={(o) => setMenu(o ? 'in' : (m) => (m === 'in' ? null : m))} />
                 <NoisePicker />
+                <MicTooHigh />
               </div>
             )}
             {live && (
@@ -606,6 +607,37 @@ function DevicePicker({ kind, value, options, onPick, open, onOpen }: { kind: 'o
 }
 
 // AI noise removal for this call: off or a strength, changed live (the filter restarts in a moment)
+// the PC's mic is set so high it overloads: echo cancelling can't work, the caller hears
+// themselves. Says so, with a button to lower it (never changed without asking).
+function MicTooHigh() {
+  const [lvl, setLvl] = useState<{ pct: number; clipping: boolean } | null>(null)
+  useEffect(() => {
+    let alive = true
+    const check = (): void => void call<any>('callMicLevel').then((x) => alive && setLvl(x))
+    check()
+    const t = setInterval(check, 8000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [])
+  if (!lvl?.clipping) return null
+  return (
+    <div className="flex items-center gap-2 rounded-2xl bg-amber/10 px-3 py-2 text-left text-[11.5px] text-amber ring-1 ring-amber/25">
+      <span className="flex-1">Your mic is set too high ({lvl.pct}%). It overloads, so they may hear an echo of their own voice.</span>
+      <button
+        onClick={async () => {
+          await call('lowerCallMic')
+          setLvl(await call<any>('callMicLevel'))
+        }}
+        className="shrink-0 rounded-full bg-amber px-2.5 py-1 text-[11px] font-semibold text-ink-950"
+      >
+        Lower it
+      </button>
+    </div>
+  )
+}
+
 function NoisePicker() {
   const [st, setSt] = useState<{ on: boolean; vad: number } | null>(null)
   useEffect(() => {

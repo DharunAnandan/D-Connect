@@ -731,6 +731,47 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     mediaLoop = null
   })
 
+  // A mic set so high it overloads (clips) can't be echo-cancelled: the caller hears themselves
+  // and a hiss. The call card warns and offers to lower it; the level is never changed by itself.
+  const micLevel = async (): Promise<{ pct: number; clipping: boolean } | null> => {
+    if (process.platform !== 'linux') return null
+    const mic = await realMic()
+    if (!mic) return null
+    const pct = Number(/(\d+)%/.exec(await sh('pactl', ['get-source-volume', mic]))?.[1])
+    if (!Number.isFinite(pct)) return null
+    const buf = await new Promise<Buffer>((res) => {
+      const chunks: Buffer[] = []
+      const p = spawn('parec', ['-d', mic, '--raw', '--format=s16le', '--rate=16000', '--channels=1', '--latency-msec=50'], { stdio: ['ignore', 'pipe', 'ignore'] })
+      p.on('error', () => res(Buffer.alloc(0)))
+      p.stdout.on('data', (d: Buffer) => chunks.push(d))
+      setTimeout(() => {
+        p.kill()
+        res(Buffer.concat(chunks))
+      }, 1200)
+    })
+    const n = Math.floor(buf.length / 2)
+    if (n < 4000) return { pct, clipping: false }
+    let clipped = 0
+    let sum = 0
+    for (let i = 0; i < n; i++) {
+      const v = buf.readInt16LE(i * 2)
+      if (v >= 32000 || v <= -32000) clipped++
+      sum += v * v
+    }
+    // overloaded: many clipped samples, or a level near the top even between words
+    return { pct, clipping: clipped / n > 0.005 || Math.sqrt(sum / n) > 12000 }
+  }
+  ctx.handle('callMicLevel', () => micLevel())
+  ctx.handle('lowerCallMic', async () => {
+    const mic = await realMic()
+    const cur = await micLevel()
+    if (!mic || !cur) return null
+    const pct = Math.max(10, Math.round(cur.pct * 0.6))
+    await sh('pactl', ['set-source-volume', mic, `${pct}%`])
+    routeLog(`mic lowered by the user from the call card: ${cur.pct}% -> ${pct}%`)
+    return pct
+  })
+
   // speakers/headsets and mics on this PC (never the phone itself)
   // Real speakers and microphones on this PC, by name. Not D-Connect's own filter devices (the
   // noise removal is applied by itself) and not the phone. "out"/"in" are the ones in use.
