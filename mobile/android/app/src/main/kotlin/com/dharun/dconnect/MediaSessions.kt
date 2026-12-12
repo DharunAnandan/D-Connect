@@ -11,21 +11,29 @@ import android.os.Looper
 
 // What's playing on the phone (any app with a media session), for the PC to show and control.
 object MediaSessions {
+    // Every app's session is followed, not only the first one: when Spotify starts while another
+    // player's paused session is still around, the card switches to Spotify (the one playing).
     private var watched: MediaController? = null
+    private var all: List<MediaController> = emptyList()
+    private var appCtx: Context? = null
     private val cb = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) = push()
-        override fun onMetadataChanged(metadata: MediaMetadata?) = push()
+        override fun onPlaybackStateChanged(state: PlaybackState?) = pick()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = pick()
+        override fun onSessionDestroyed() { appCtx?.let { rewatch(it) } }
     }
 
     private fun mgr(ctx: Context) = ctx.getSystemService(MediaSessionManager::class.java)
     private fun component(ctx: Context) = ComponentName(ctx, NotifListener::class.java)
 
+    private fun playing(c: MediaController) = c.playbackState?.state == PlaybackState.STATE_PLAYING
+
     private fun active(ctx: Context): MediaController? = try {
         val list = mgr(ctx).getActiveSessions(component(ctx))
-        list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list.firstOrNull()
+        list.firstOrNull { playing(it) } ?: list.firstOrNull()
     } catch (e: SecurityException) { null }
 
     fun watch(ctx: Context) {
+        appCtx = ctx.applicationContext
         try {
             mgr(ctx).addOnActiveSessionsChangedListener({ rewatch(ctx) }, component(ctx), Handler(Looper.getMainLooper()))
         } catch (_: SecurityException) {}
@@ -33,9 +41,19 @@ object MediaSessions {
     }
 
     private fun rewatch(ctx: Context) {
-        watched?.unregisterCallback(cb)
-        watched = active(ctx)
-        watched?.registerCallback(cb, Handler(Looper.getMainLooper()))
+        all.forEach { it.unregisterCallback(cb) }
+        all = try { mgr(ctx).getActiveSessions(component(ctx)) } catch (e: SecurityException) { emptyList() }
+        all.forEach { it.registerCallback(cb, Handler(Looper.getMainLooper())) }
+        watched = null
+        pick()
+    }
+
+    // the one playing; else keep the one shown (paused), else the most recent
+    private fun pick() {
+        val now = all.firstOrNull { playing(it) }
+            ?: all.firstOrNull { it.sessionToken == watched?.sessionToken }
+            ?: all.firstOrNull()
+        watched = now
         push()
     }
 

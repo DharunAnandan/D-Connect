@@ -57,6 +57,7 @@ snap:
     - pipewire-bin
     - libpipewire-0.3-modules
     - libspa-0.2-modules
+    - libatomic1 # PipeWire's filter-chain (AI noise removal in calls) needs it
     - bluez
     - python3
   # electron-builder's own list minus usr/bin, usr/sbin, usr/share and python (the bundled tools

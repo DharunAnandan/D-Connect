@@ -356,6 +356,7 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
       const base = app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked', 'resources') : path.join(app.getAppPath(), 'resources')
       const src = path.join(base, 'rnnoise', 'librnnoise_ladspa.so')
       if (!fs.existsSync(src)) return null
+      if (inSnap) return src // the snap's path is fixed (and code in the home folder can't be loaded)
       const dst = path.join(app.getPath('userData'), 'rnnoise', 'librnnoise_ladspa.so')
       if (!fs.existsSync(dst) || fs.statSync(dst).size !== fs.statSync(src).size) {
         fs.mkdirSync(path.dirname(dst), { recursive: true })
@@ -437,7 +438,13 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     }
     const esc = micNode.replace(/[-]/g, '\\-')
     if (new RegExp(`${esc}:\\S+\\s*\\n\\s*\\|->\\s*bluez_output`).test(await sh('pw-link', ['-l']))) return
-    const outs = (await sh('pw-link', ['-o'])).split('\n').filter((l) => l.startsWith(micNode + ':'))
+    let outs = (await sh('pw-link', ['-o'])).split('\n').filter((l) => l.startsWith(micNode + ':'))
+    // the AI stage didn't start: the echo-cancelled mic goes to the phone instead of nothing
+    if (!outs.length && micNode === 'dconnect-call-mic-ai') {
+      routeLog('AI noise removal unavailable: using the echo-cancelled mic')
+      micNode = 'dconnect-ec-source'
+      outs = (await sh('pw-link', ['-o'])).split('\n').filter((l) => l.startsWith(micNode + ':'))
+    }
     const ins = (await sh('pw-link', ['-i'])).split('\n').filter((l) => l.startsWith('bluez_output.'))
     if (!outs.length || !ins.length) return
     // pair ports in order; a mono end feeds every port on the other side
@@ -569,8 +576,39 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
   let phoneVolBefore: number | null = null
   const loopsFor = async (src: string): Promise<string[]> =>
     (await sh('pactl', ['list', 'short', 'modules'])).split('\n').filter((l) => /\tmodule-loopback\t/.test(l) && l.includes(`source=${src} `)).map((l) => l.split('\t')[0])
+  // Snap Store version: PulseAudio won't load a loopback module for a snap, so a recorder (parec)
+  // piped into a player (pacat) plays the phone's music source on this PC instead
+  let snapPlayer: { rec: ChildProcess; play: ChildProcess } | null = null
+  const stopSnapPlayer = (): void => {
+    snapPlayer?.rec.kill()
+    snapPlayer?.play.kill()
+    snapPlayer = null
+  }
+  const startSnapPlayer = (src: string): void => {
+    const fmt = ['--raw', '--format=s16le', '--rate=44100', '--channels=2']
+    const rec = spawn('parec', ['-d', src, ...fmt, '--latency-msec=40'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    const play = spawn('pacat', ['--playback', ...fmt, '--latency-msec=100', '--stream-name=D-Connect phone audio', '--property=media.role=music', '--property=application.name=dconnect-phone'], { stdio: ['pipe', 'ignore', 'ignore'] })
+    rec.stdout.pipe(play.stdin)
+    play.stdin.on('error', () => {})
+    const me = { rec, play }
+    const gone = (): void => {
+      if (snapPlayer === me) {
+        stopSnapPlayer()
+        mediaLoop = null // started again on the next check
+      }
+    }
+    rec.on('error', gone).on('exit', gone)
+    play.on('error', gone).on('exit', gone)
+    snapPlayer = me
+  }
   const applyPhoneVolume = async (): Promise<void> => {
     if (!mediaLoop) return
+    if (inSnap) {
+      const pct = Math.max(0, Math.min(300, Number(ctx.store.get('phoneAudioVolume') ?? 100)))
+      for (const b of (await sh('pactl', ['list', 'sink-inputs'])).split(/^Sink Input #/m).slice(1))
+        if (/application\.name = "dconnect-phone"/.test(b)) await sh('pactl', ['set-sink-input-volume', b.split(/\s/)[0], `${pct}%`])
+      return
+    }
     const list = await sh('pactl', ['list', 'short', 'sink-inputs'])
     const pct = Math.max(0, Math.min(300, Number(ctx.store.get('phoneAudioVolume') ?? 100)))
     for (const l of list.split('\n')) {
@@ -613,6 +651,7 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
       const src = `bluez_source.${addr}.a2dp_source`
       const loops = await loopsFor(src)
       if (!want) {
+        stopSnapPlayer()
         for (const m of loops) await sh('pactl', ['unload-module', m])
         if (mediaLoop) await phoneFullVolume(false)
         mediaLoop = null
@@ -625,6 +664,18 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
       if ((await sh('pactl', ['get-default-source'])).trim() === src) {
         const mic = await realMic()
         if (mic && mic !== src) await sh('pactl', ['set-default-source', mic])
+      }
+      if (inSnap) {
+        const has = (await sh('pactl', ['list', 'short', 'sources'])).split('\n').some((l) => l.split('\t')[1] === src)
+        if (!has) return stopSnapPlayer()
+        if (!snapPlayer) {
+          startSnapPlayer(src)
+          mediaLoop = 'snap'
+          await wait(600)
+          await applyPhoneVolume()
+          await phoneFullVolume(true)
+        }
+        return
       }
       // keep exactly one
       for (const m of loops.slice(1)) await sh('pactl', ['unload-module', m])
@@ -662,7 +713,8 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     if (k === 'phoneAudioVolume') applyPhoneVolume()
   })
   ctx.hub.on('disconnected', async () => {
-    if (mediaLoop) await sh('pactl', ['unload-module', mediaLoop])
+    stopSnapPlayer()
+    if (mediaLoop && mediaLoop !== 'snap') await sh('pactl', ['unload-module', mediaLoop])
     mediaLoop = null
   })
 
