@@ -27,7 +27,13 @@ class ControlService : AccessibilityService() {
         Bridge.emit("mirror.control", mapOf("control" to false))
         super.onDestroy()
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    // which app is on screen (its package name only): names the sound on the PC's media card
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == "com.android.systemui" || pkg.contains("inputmethod") || pkg.contains("keyboard")) return
+        MediaSessions.foreground = pkg
+    }
     override fun onInterrupt() {}
 
     private fun screen(): Pair<Int, Int> {

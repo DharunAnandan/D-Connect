@@ -184,7 +184,7 @@ export function Home() {
                 </div>
               </div>
             )}
-            {phoneMedia && (
+            {phoneMedia && !phoneMedia.sound && (
               <div className="relative mt-3 flex justify-center gap-2">
                 <MediaBtn icon={SkipBack} onClick={() => call('mediaPhoneCmd', 'prev')} />
                 <MediaBtn icon={phoneMedia.playing ? Pause : Play} big onClick={() => call('mediaPhoneCmd', 'toggle')} />

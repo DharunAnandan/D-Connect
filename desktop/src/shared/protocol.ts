@@ -154,6 +154,7 @@ export interface MediaPlayerState {
   art?: string
   position?: number
   length?: number
+  sound?: boolean // sound from an app with no player (Instagram): shown, not controllable
 }
 export type MediaCmd = 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'volup' | 'voldown'
 

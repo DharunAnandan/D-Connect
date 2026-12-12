@@ -22,6 +22,26 @@ object MediaSessions {
         override fun onSessionDestroyed() { appCtx?.let { rewatch(it) } }
     }
 
+    // Apps without a media session (Instagram, YouTube Shorts in some versions, games) still play
+    // sound: Android says *that* something plays, and the screen-control service says which app
+    // is on screen. Together the card can say "Instagram · playing sound".
+    @Volatile var foreground: String? = null
+        set(v) {
+            if (v == field) return
+            field = v
+            if (soundPlaying) push()
+        }
+    private var soundPlaying = false
+    private val soundCb = object : android.media.AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<android.media.AudioPlaybackConfiguration>?) {
+            val now = configs.orEmpty().any {
+                val u = it.audioAttributes.usage
+                u == android.media.AudioAttributes.USAGE_MEDIA || u == android.media.AudioAttributes.USAGE_GAME || u == android.media.AudioAttributes.USAGE_UNKNOWN
+            }
+            if (now != soundPlaying) { soundPlaying = now; push() }
+        }
+    }
+
     private fun mgr(ctx: Context) = ctx.getSystemService(MediaSessionManager::class.java)
     private fun component(ctx: Context) = ComponentName(ctx, NotifListener::class.java)
 
@@ -34,6 +54,11 @@ object MediaSessions {
 
     fun watch(ctx: Context) {
         appCtx = ctx.applicationContext
+        try {
+            val am = ctx.getSystemService(android.media.AudioManager::class.java)
+            am.unregisterAudioPlaybackCallback(soundCb)
+            am.registerAudioPlaybackCallback(soundCb, Handler(Looper.getMainLooper()))
+        } catch (_: Exception) {}
         try {
             mgr(ctx).addOnActiveSessionsChangedListener({ rewatch(ctx) }, component(ctx), Handler(Looper.getMainLooper()))
         } catch (_: SecurityException) {}
@@ -57,7 +82,7 @@ object MediaSessions {
         push()
     }
 
-    private fun push() = Bridge.emit("media.phone.state", state(Bridge.ctx))
+    private fun push() { try { Bridge.emit("media.phone.state", state(Bridge.ctx)) } catch (_: Exception) {} }
 
     private fun mediaKey(ctx: Context, cmd: String) {
         val code = when (cmd) {
@@ -77,10 +102,22 @@ object MediaSessions {
         am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
     }
 
+    private fun label(ctx: Context, pkg: String): String =
+        try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
+
+    // sound with no player reporting it: the app on screen, else just "Phone sound"
+    private fun soundOnly(ctx: Context): Map<String, Any?> {
+        val pkg = foreground?.takeIf { it != ctx.packageName }
+        val app = pkg?.let { label(ctx, it) } ?: "Phone"
+        return mapOf("id" to (pkg ?: "sound"), "app" to app, "title" to app, "artist" to "Playing sound", "playing" to true, "sound" to true)
+    }
+
     fun state(ctx: Context): Map<String, Any?> {
-        val c = watched ?: active(ctx) ?: return emptyMap()
+        val c = watched ?: active(ctx)
+        if ((c == null || !playing(c)) && soundPlaying) return soundOnly(ctx)
+        if (c == null) return emptyMap()
         val md = c.metadata ?: return emptyMap()
-        val app = try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(c.packageName, 0)).toString() } catch (e: Exception) { c.packageName }
+        val app = label(ctx, c.packageName)
         return mapOf(
             "id" to c.packageName,
             "app" to app,
