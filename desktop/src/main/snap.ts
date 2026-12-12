@@ -31,6 +31,7 @@ export function hostPath(p: string): string {
 export const SNAP_PLUGS: { plug: string; why: string }[] = [
   { plug: 'bluez', why: 'Bluetooth: pair the phone for calls' },
   { plug: 'bluetooth-control', why: 'Bluetooth: turn the adapter on' },
+  { plug: 'pulseaudio', why: 'Calls and sound: your speaker, mic and volume' },
   { plug: 'pipewire', why: 'Calls: the phone call audio' },
   { plug: 'audio-record', why: 'Calls: your microphone' },
   { plug: 'raw-usb', why: 'USB mode and app windows over a cable' },
