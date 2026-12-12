@@ -578,30 +578,35 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     (await sh('pactl', ['list', 'short', 'modules'])).split('\n').filter((l) => /\tmodule-loopback\t/.test(l) && l.includes(`source=${src} `)).map((l) => l.split('\t')[0])
   // Snap Store version: PulseAudio won't load a loopback module for a snap, so a recorder (parec)
   // piped into a player (pacat) plays the phone's music source on this PC instead
-  let snapPlayer: { rec: ChildProcess; play: ChildProcess } | null = null
+  // One shell pipe (parec | pacat) in its own process group: a kernel pipe keeps whole samples and
+  // holds at most ~0.3 s. (Relaying through Node let a backlog build up and split a sample, which
+  // plays as loud static.) The player keeps 300 ms in hand for Bluetooth's bursts.
+  let snapPlayer: ChildProcess | null = null
   const stopSnapPlayer = (): void => {
-    snapPlayer?.rec.kill()
-    snapPlayer?.play.kill()
+    const p = snapPlayer
     snapPlayer = null
+    if (p?.pid) {
+      try {
+        process.kill(-p.pid, 'SIGTERM')
+      } catch {}
+    }
   }
-  // Bluetooth audio arrives in bursts and its clock drifts from the sound card's: the player keeps
-  // 300 ms in hand so it never runs dry (a run-dry is a crackle)
+  app.on('will-quit', stopSnapPlayer)
   const startSnapPlayer = (src: string): void => {
-    const fmt = ['--raw', '--format=s16le', '--rate=44100', '--channels=2']
-    const rec = spawn('parec', ['-d', src, ...fmt, '--latency-msec=50', '--process-time-msec=20'], { stdio: ['ignore', 'pipe', 'ignore'] })
-    const play = spawn('pacat', ['--playback', ...fmt, '--latency-msec=300', '--process-time-msec=50', '--stream-name=D-Connect phone audio', '--property=media.role=music', '--property=application.name=dconnect-phone'], { stdio: ['pipe', 'ignore', 'ignore'] })
-    rec.stdout.pipe(play.stdin)
-    play.stdin.on('error', () => {})
-    const me = { rec, play }
+    const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
+    const fmt = '--raw --format=s16le --rate=44100 --channels=2'
+    const cmd =
+      `parec -d ${q(src)} ${fmt} --latency-msec=50 | ` +
+      `pacat --playback ${fmt} --latency-msec=300 --process-time-msec=50 --stream-name='D-Connect phone audio' --property=media.role=music --property=application.name=dconnect-phone`
+    const p = spawn('sh', ['-c', cmd], { stdio: 'ignore', detached: true })
     const gone = (): void => {
-      if (snapPlayer === me) {
+      if (snapPlayer === p) {
         stopSnapPlayer()
         mediaLoop = null // started again on the next check
       }
     }
-    rec.on('error', gone).on('exit', gone)
-    play.on('error', gone).on('exit', gone)
-    snapPlayer = me
+    p.on('error', gone).on('exit', gone)
+    snapPlayer = p
   }
   const applyPhoneVolume = async (): Promise<void> => {
     if (!mediaLoop) return
