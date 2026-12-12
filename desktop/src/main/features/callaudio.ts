@@ -592,14 +592,18 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     }
   }
   app.on('will-quit', stopSnapPlayer)
-  const startSnapPlayer = (src: string): void => {
+  // When the phone pauses it can drop its music link: PulseAudio removes the source and moves the
+  // recorder to the default one, the laptop mic, and the speaker would play the mic (a feedback
+  // howl). So the player ends the moment that source is removed; the next check starts a new one.
+  const startSnapPlayer = (src: string, index: string): void => {
     const q = (x: string): string => `'${x.replace(/'/g, `'\\''`)}'`
     const fmt = '--raw --format=s16le --rate=44100 --channels=2'
     const cmd =
       `parec -d ${q(src)} ${fmt} --latency-msec=50 | ` +
-      `pacat --playback ${fmt} --latency-msec=300 --process-time-msec=50 --stream-name='D-Connect phone audio' --property=media.role=music --property=application.name=dconnect-phone & ` +
+      `pacat --playback ${fmt} --latency-msec=300 --process-time-msec=50 --stream-name='D-Connect phone audio' --property=media.role=music --property=application.name=dconnect-phone & P=$!; ` +
+      `pactl subscribe | while read -r l; do case "$l" in *"'remove' on source #${index}") kill 0;; esac; done & ` +
       // a watchdog: if the app is gone (even force-closed) the player goes too
-      `while kill -0 ${process.pid} 2>/dev/null && kill -0 $! 2>/dev/null; do sleep 2; done; kill 0`
+      `while kill -0 ${process.pid} 2>/dev/null && kill -0 $P 2>/dev/null; do sleep 2; done; kill 0`
     const p = spawn('sh', ['-c', cmd], { stdio: 'ignore', detached: true })
     const gone = (): void => {
       if (snapPlayer === p) {
@@ -675,10 +679,10 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
         if (mic && mic !== src) await sh('pactl', ['set-default-source', mic])
       }
       if (inSnap) {
-        const has = (await sh('pactl', ['list', 'short', 'sources'])).split('\n').some((l) => l.split('\t')[1] === src)
-        if (!has) return stopSnapPlayer()
+        const row = (await sh('pactl', ['list', 'short', 'sources'])).split('\n').find((l) => l.split('\t')[1] === src)
+        if (!row) return stopSnapPlayer()
         if (!snapPlayer) {
-          startSnapPlayer(src)
+          startSnapPlayer(src, row.split('\t')[0])
           mediaLoop = 'snap'
           await wait(600)
           await applyPhoneVolume()
