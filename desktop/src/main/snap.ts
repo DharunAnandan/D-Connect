@@ -33,7 +33,6 @@ export const SNAP_PLUGS: { plug: string; why: string }[] = [
   { plug: 'bluetooth-control', why: 'Bluetooth: turn the adapter on' },
   { plug: 'pipewire', why: 'Calls: the phone call audio' },
   { plug: 'audio-record', why: 'Calls: your microphone' },
-  { plug: 'uinput', why: 'Remote: phone as touchpad and keyboard' },
   { plug: 'raw-usb', why: 'USB mode and app windows over a cable' },
   { plug: 'login-session-control', why: 'Lock PC from the phone' }
 ]

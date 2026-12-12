@@ -47,7 +47,8 @@ snap:
     - pipewire
     - bluez
     - bluetooth-control
-    - uinput
+    # uinput (Remote: touchpad/keyboard) waits for store approval; add it back here and in
+    # src/main/snap.ts (SNAP_PLUGS) once granted
     - raw-usb
     - login-session-control
   stagePackages:
