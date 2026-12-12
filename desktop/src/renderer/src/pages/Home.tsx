@@ -160,11 +160,14 @@ export function Home() {
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-semibold uppercase tracking-widest text-white/45">On your phone</div>
                 <div className="truncate font-semibold">{phoneMedia?.title || 'Nothing playing'}</div>
-                <div className="truncate text-xs text-muted">{phoneMedia ? `${phoneMedia.artist || ''} · ${phoneMedia.app}` : 'Play something to control it here'}</div>
+                <div className="truncate text-xs text-muted">{phoneMedia ? `${phoneMedia.artist || ''} · ${phoneMedia.app}` : 'All phone sound (Instagram, videos, games) plays where you pick below'}</div>
               </div>
             </div>
-            {phoneMedia && (
-              <div className="relative mt-3 flex justify-center">
+            {/* where the phone's sound plays: always shown (Instagram, games and videos don't
+                report a "now playing", but their sound follows this too) */}
+            {(
+              <div className="relative mt-3 flex items-center justify-center gap-2">
+                <span className="text-[10.5px] font-semibold uppercase tracking-widest text-white/40">Sound on</span>
                 <div className="flex rounded-full bg-white/[0.06] p-1 ring-1 ring-white/10">
                   {[
                     { v: true, label: 'This PC', I: Laptop },
@@ -188,7 +191,7 @@ export function Home() {
                 <MediaBtn icon={SkipForward} onClick={() => call('mediaPhoneCmd', 'next')} />
               </div>
             )}
-            {phoneMedia && settings.phoneAudioOnPc !== false && (
+            {settings.phoneAudioOnPc !== false && (
               <div className="relative mt-3 px-1">
                 <div className="mb-0.5 flex justify-between text-[11px] text-white/45"><span>Volume on this PC</span><span className={`tabular-nums ${(settings.phoneAudioVolume ?? 100) > 100 ? 'text-pink' : ''}`}>{settings.phoneAudioVolume ?? 100}%</span></div>
                 <Boost value={settings.phoneAudioVolume ?? 100} onChange={(v) => setSetting('phoneAudioVolume', v)} />
