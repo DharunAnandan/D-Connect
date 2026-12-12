@@ -597,7 +597,9 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     const fmt = '--raw --format=s16le --rate=44100 --channels=2'
     const cmd =
       `parec -d ${q(src)} ${fmt} --latency-msec=50 | ` +
-      `pacat --playback ${fmt} --latency-msec=300 --process-time-msec=50 --stream-name='D-Connect phone audio' --property=media.role=music --property=application.name=dconnect-phone`
+      `pacat --playback ${fmt} --latency-msec=300 --process-time-msec=50 --stream-name='D-Connect phone audio' --property=media.role=music --property=application.name=dconnect-phone & ` +
+      // a watchdog: if the app is gone (even force-closed) the player goes too
+      `while kill -0 ${process.pid} 2>/dev/null && kill -0 $! 2>/dev/null; do sleep 2; done; kill 0`
     const p = spawn('sh', ['-c', cmd], { stdio: 'ignore', detached: true })
     const gone = (): void => {
       if (snapPlayer === p) {
