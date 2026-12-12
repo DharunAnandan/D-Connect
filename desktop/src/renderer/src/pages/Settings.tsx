@@ -89,6 +89,10 @@ export function Settings() {
   const [input, setInput] = useState('')
   const [progress, setProgress] = useState('')
   const [micSnaps, setMicSnaps] = useState<string[]>([])
+  const [isSnap, setIsSnap] = useState(false)
+  useEffect(() => {
+    call<SnapAccess>('snapStatus').then((r) => setIsSnap(!!r?.snap))
+  }, [])
   useEffect(() => {
     call<string[]>('snapsNeedingMic').then(setMicSnaps)
   }, [])
@@ -228,6 +232,7 @@ export function Settings() {
       </Section>
 
       <Section title="Call voice" icon={Mic}>
+        {isSnap && <div className="pt-3 text-xs text-amber">In the Snap Store version, calls use your speaker and mic directly: Ubuntu doesn't let snap apps add these sound filters.</div>}
         <Row icon={Sparkles} title="AI noise removal" body="On calls taken on this PC, an AI filter (RNNoise) keeps your voice and removes background voices, traffic, fans and typing.">
           <Toggle on={settings.callNoiseAi !== false} onChange={(v) => setSetting('callNoiseAi', v)} />
         </Row>

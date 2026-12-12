@@ -15,6 +15,9 @@ if (inSnap && typeof process.getuid === 'function') {
   const run = `/run/user/${process.getuid()}`
   process.env.PIPEWIRE_RUNTIME_DIR ||= run
   process.env.PULSE_SERVER ||= `unix:${run}/pulse/native`
+  // pactl's own library (libpulsecommon) sits in a pulseaudio/ subfolder the snap doesn't search
+  const lib = `${process.env.SNAP}/usr/lib/x86_64-linux-gnu`
+  process.env.LD_LIBRARY_PATH = [`${lib}/pulseaudio`, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')
 }
 
 // the user's real home folder (os.homedir() is ~/snap/d-connect/<rev> inside a snap)

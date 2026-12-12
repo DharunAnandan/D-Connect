@@ -100,10 +100,10 @@ async function status(phoneNames: string[] = []): Promise<BtStatus> {
   let hfpConfigured: boolean
   if (inSnap) {
     // the snap can't read ~/.config or ask systemd: set up = PipeWire answers with WirePlumber
-    // running, and PulseAudio has the phone-quiet Bluetooth policy the setup script adds
+    // running (which only happens after the setup script)
+    // (PulseAudio hides its module list from snaps, so only PipeWire can be asked)
     const pw = await sh('pw-dump', [], 8000)
-    const mods = await sh('pactl', ['list', 'modules'])
-    hfpConfigured = /"application\.name":\s*"WirePlumber"/.test(pw) && /ag=false/.test(mods)
+    hfpConfigured = /"application\.name":\s*"WirePlumber"/.test(pw)
   } else {
     const cfg = fs.existsSync(WP_04) ? fs.readFileSync(WP_04, 'utf8') : fs.existsSync(WP_05) ? fs.readFileSync(WP_05, 'utf8') : ''
     const running = (await sh('systemctl', ['--user', 'is-active', 'pipewire', 'wireplumber'])).split('\n').filter((l) => l.trim() === 'active').length === 2

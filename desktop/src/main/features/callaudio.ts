@@ -15,6 +15,7 @@ import { app } from 'electron'
 import type { Ctx } from '../context'
 import { callLinkUp, fixCallLink, pairPhoneNow, phoneBluetoothOn } from './bluetooth'
 import { winCallAudio } from './winaudio'
+import { inSnap } from '../snap'
 
 function sh(cmd: string, args: string[], timeout = 6000): Promise<string> {
   return new Promise((resolve) => execFile(cmd, args, { timeout, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C' } }, (err, out) => resolve(err ? '' : out)))
@@ -246,6 +247,9 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
   const startVoiceProcessing = async (): Promise<{ sink: string; source: string } | null> => {
     await stopVoiceProcessing()
     await sweepCallModules()
+    // Ubuntu's PulseAudio doesn't let snap apps load modules: in the Snap Store version the call
+    // goes straight to the speaker and mic, without the echo/noise filters
+    if (inSnap) return null
     const sinkMaster = outDev || (await sh('pactl', ['get-default-sink'])).trim()
     const sourceMaster = await realMic()
     if (!sinkMaster || !sourceMaster) return null
