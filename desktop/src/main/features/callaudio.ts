@@ -584,10 +584,12 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     snapPlayer?.play.kill()
     snapPlayer = null
   }
+  // Bluetooth audio arrives in bursts and its clock drifts from the sound card's: the player keeps
+  // 300 ms in hand so it never runs dry (a run-dry is a crackle)
   const startSnapPlayer = (src: string): void => {
     const fmt = ['--raw', '--format=s16le', '--rate=44100', '--channels=2']
-    const rec = spawn('parec', ['-d', src, ...fmt, '--latency-msec=40'], { stdio: ['ignore', 'pipe', 'ignore'] })
-    const play = spawn('pacat', ['--playback', ...fmt, '--latency-msec=100', '--stream-name=D-Connect phone audio', '--property=media.role=music', '--property=application.name=dconnect-phone'], { stdio: ['pipe', 'ignore', 'ignore'] })
+    const rec = spawn('parec', ['-d', src, ...fmt, '--latency-msec=50', '--process-time-msec=20'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    const play = spawn('pacat', ['--playback', ...fmt, '--latency-msec=300', '--process-time-msec=50', '--stream-name=D-Connect phone audio', '--property=media.role=music', '--property=application.name=dconnect-phone'], { stdio: ['pipe', 'ignore', 'ignore'] })
     rec.stdout.pipe(play.stdin)
     play.stdin.on('error', () => {})
     const me = { rec, play }
