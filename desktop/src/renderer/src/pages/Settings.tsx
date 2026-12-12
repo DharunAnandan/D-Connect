@@ -89,10 +89,6 @@ export function Settings() {
   const [input, setInput] = useState('')
   const [progress, setProgress] = useState('')
   const [micSnaps, setMicSnaps] = useState<string[]>([])
-  const [isSnap, setIsSnap] = useState(false)
-  useEffect(() => {
-    call<SnapAccess>('snapStatus').then((r) => setIsSnap(!!r?.snap))
-  }, [])
   useEffect(() => {
     call<string[]>('snapsNeedingMic').then(setMicSnaps)
   }, [])
@@ -232,12 +228,11 @@ export function Settings() {
       </Section>
 
       <Section title="Call voice" icon={Mic}>
-        {isSnap && <div className="pt-3 text-xs text-amber">In the Snap Store version, calls use your speaker and mic directly: Ubuntu doesn't let snap apps add these sound filters.</div>}
         <Row icon={Sparkles} title="AI noise removal" body="On calls taken on this PC, an AI filter (RNNoise) keeps your voice and removes background voices, traffic, fans and typing.">
           <Toggle on={settings.callNoiseAi !== false} onChange={(v) => setSetting('callNoiseAi', v)} />
         </Row>
         {settings.callNoiseAi !== false && (
-          <Row icon={Mic} title="Strength" body="Strong removes more noise; if the start of your words gets cut, go lighter. Applies from the next call.">
+          <Row icon={Mic} title="Strength" body="Strong removes more noise; if the start of your words gets cut, go lighter. You can also change it on the call card during a call.">
             <div className="flex rounded-full bg-white/[0.06] p-1 ring-1 ring-white/10">
               {[{ v: 20, l: 'Light' }, { v: 35, l: 'Normal' }, { v: 60, l: 'Strong' }].map((o) => (
                 <button key={o.v} onClick={() => setSetting('callNoiseVad', o.v)} className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${Number(settings.callNoiseVad ?? 35) === o.v ? 'bg-white text-ink-950' : 'text-white/60 hover:text-white'}`}>{o.l}</button>

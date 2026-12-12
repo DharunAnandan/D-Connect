@@ -309,6 +309,7 @@ export function CallCard() {
               <div className="no-drag relative mx-auto mt-4 flex w-full max-w-[310px] flex-col gap-2">
                 <DevicePicker kind="out" value={devs.out} options={devs.outputs} onPick={(v) => pick(v, devs.in)} open={menu === 'out'} onOpen={(o) => setMenu(o ? 'out' : (m) => (m === 'out' ? null : m))} />
                 <DevicePicker kind="in" value={devs.in} options={devs.inputs} onPick={(v) => pick(devs.out, v)} open={menu === 'in'} onOpen={(o) => setMenu(o ? 'in' : (m) => (m === 'in' ? null : m))} />
+                <NoisePicker />
               </div>
             )}
             {live && (
@@ -600,6 +601,43 @@ function DevicePicker({ kind, value, options, onPick, open, onOpen }: { kind: 'o
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  )
+}
+
+// AI noise removal for this call: off or a strength, changed live (the filter restarts in a moment)
+function NoisePicker() {
+  const [st, setSt] = useState<{ on: boolean; vad: number } | null>(null)
+  useEffect(() => {
+    const apply = (x: any): void => setSt({ on: x?.callNoiseAi !== false, vad: Number(x?.callNoiseVad ?? 35) })
+    call<any>('settings').then(apply)
+    return dc.on('settings', apply)
+  }, [])
+  if (!st) return null
+  const opts = [
+    { id: 'off', label: 'Off' },
+    { id: '20', label: 'Light' },
+    { id: '35', label: 'Normal' },
+    { id: '60', label: 'Strong' }
+  ]
+  const cur = !st.on ? 'off' : String(st.vad)
+  const pick = async (id: string): Promise<void> => {
+    if (id === 'off') return void call('setSetting', 'callNoiseAi', false)
+    if (!st.on) await call('setSetting', 'callNoiseAi', true)
+    await call('setSetting', 'callNoiseVad', Number(id))
+  }
+  return (
+    <div className="flex items-center gap-2 rounded-2xl bg-white/[0.05] px-3 py-2 ring-1 ring-white/10">
+      <span className="flex-1 text-left">
+        <span className="block text-[9.5px] font-semibold uppercase tracking-widest text-white/40">Noise removal</span>
+      </span>
+      <div className="flex rounded-full bg-black/20 p-0.5">
+        {opts.map((o) => (
+          <button key={o.id} onClick={() => pick(o.id)} className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${cur === o.id ? 'bg-white text-ink-950' : 'text-white/60 hover:text-white'}`}>
+            {o.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

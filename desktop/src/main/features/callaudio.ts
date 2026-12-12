@@ -98,25 +98,8 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     const ids = mods.filter((l) => /dconnect_call_(mic|speaker|ai)/.test(l)).map((l) => l.split('\t')[0]).filter((x) => /^\d+$/.test(x))
     for (const id of ids.sort((a, b) => +b - +a)) await sh('pactl', ['unload-module', id])
   }
-  // A quiet laptop mic (e.g. 27%) arrives too faint, and the AI noise filter then cuts the voice:
-  // during a call it's raised to 100%, and put back afterwards
-  let micRestore: { name: string; pct: number } | null = null
-  const micUp = async (name: string): Promise<void> => {
-    const pct = Number(/(\d+)%/.exec(await sh('pactl', ['get-source-volume', name]))?.[1] ?? 100)
-    if (pct >= 80) return
-    if (!micRestore) micRestore = { name, pct }
-    await sh('pactl', ['set-source-volume', name, '100%'])
-    routeLog(`mic was at ${pct}%: raised to 100% for the call`)
-  }
-  const micBack = (): void => {
-    const r = micRestore
-    micRestore = null
-    if (r) void sh('pactl', ['set-source-volume', r.name, `${r.pct}%`])
-  }
-
   const stopBridges = (): void => {
     for (const b of bridges) b.kill()
-    if (!bridging) micBack()
     // unload this bridge's voice processing (not a newer one started right after)
     const mod = ecModule
     if (!bridging && (mod || rnnModules.length)) {
@@ -229,6 +212,92 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
     bridges.push(p)
   }
 
+  // A PipeWire module that lives in its own pw-cli process (killed with the other bridges)
+  const pwModule = (name: string, args: string): ChildProcess => {
+    const p = spawn('pw-cli', [], { stdio: ['pipe', 'ignore', 'ignore'] })
+    p.on('error', () => {})
+    p.stdin.write(`load-module ${name} { ${args} }\n`)
+    bridges.push(p)
+    return p
+  }
+
+  // Snap Store version: Ubuntu's PulseAudio won't load modules for snaps, so the echo canceller and
+  // RNNoise run in PipeWire instead, between the phone and the two tunnels:
+  //   phone -> dconnect-ec-sink -> echo canceller -> dconnect-call-speaker (tunnel) -> speaker
+  //   mic (tunnel dconnect-call-mic) -> echo canceller -> dconnect-ec-source -> RNNoise
+  //     -> dconnect-call-mic-ai -> phone
+  // The canceller hears what the speaker plays, so the caller no longer hears their own voice back.
+  let micNode = 'dconnect-call-mic' // what feeds the phone
+  let rnnProc: ChildProcess | null = null
+  const mono = 'audio.rate=48000 audio.channels=1 audio.position=[ MONO ]'
+  const startSnapRnnoise = (): void => {
+    rnnProc?.kill()
+    bridges = bridges.filter((b) => b !== rnnProc)
+    rnnProc = null
+    const plugin = ctx.store.get('callNoiseAi') !== false ? rnnPlugin() : null
+    if (!plugin) {
+      micNode = 'dconnect-ec-source'
+      return
+    }
+    const vad = Number(ctx.store.get('callNoiseVad') ?? 35)
+    rnnProc = pwModule(
+      'libpipewire-module-filter-chain',
+      `node.description="D-Connect call mic (AI noise removal)" media.name="D-Connect call mic (AI noise removal)" ` +
+        `filter.graph={ nodes=[ { type=ladspa name=rnnoise plugin="${plugin}" label=noise_suppressor_mono control={ "VAD Threshold (%)"=${vad}.0 } } ] } ` +
+        `capture.props={ node.name=dconnect-ai-capture ${mono} } ` +
+        `playback.props={ node.name=dconnect-call-mic-ai media.class=Audio/Source priority.session=3100 priority.driver=3100 ${mono} }`
+    )
+    micNode = 'dconnect-call-mic-ai'
+  }
+  const startSnapVoice = (): void => {
+    pwModule(
+      'libpipewire-module-echo-cancel',
+      `library.name=aec/libspa-aec-webrtc node.latency=480/48000 ` +
+        `aec.args={ webrtc.gain_control=false webrtc.noise_suppression=true webrtc.high_pass_filter=true webrtc.extended_filter=true } ` +
+        `source.props={ node.name=dconnect-ec-source node.description="D-Connect call mic (echo cancelled)" priority.session=3000 priority.driver=3000 } ` +
+        `sink.props={ node.name=dconnect-ec-sink node.description="D-Connect call speaker (echo cancel)" priority.session=3000 priority.driver=3000 }`
+    )
+    startSnapRnnoise()
+  }
+  // only `src` feeds `dst`: drop any other link into it, then link src
+  const relink = async (dst: string, src: string): Promise<void> => {
+    const from: string[] = []
+    let cur = ''
+    for (const l of (await sh('pw-link', ['-l'])).split('\n')) {
+      if (!/^\s/.test(l)) cur = l.trim()
+      else if (cur === dst) {
+        const m = /\|<-\s*(\S+)/.exec(l)
+        if (m) from.push(m[1])
+      }
+    }
+    for (const f of from) if (f !== src) await sh('pw-link', ['-d', f, dst])
+    if (!from.includes(src)) await sh('pw-link', [src, dst])
+  }
+  // WirePlumber links the chain by priority, so the order is set here (checked on host PipeWire 0.3.48):
+  // mic -> canceller -> RNNoise, phone -> canceller sink, canceller -> speaker
+  const linkSnapChain = async (): Promise<void> => {
+    if (!inSnap || !bridges.length) return
+    await relink('echo-cancel-capture:input_MONO', 'dconnect-call-mic:capture_MONO')
+    await relink('dconnect-call-speaker:playback_MONO', 'echo-cancel-playback:output_MONO')
+    if (micNode === 'dconnect-call-mic-ai') await relink('dconnect-ai-capture:input_MONO', 'dconnect-ec-source:capture_FL')
+    const phone = (await sh('pw-link', ['-o'])).split('\n').map((l) => l.trim()).filter((l) => l.startsWith('bluez_input.'))
+    if (phone.length) {
+      await relink('dconnect-ec-sink:playback_FL', phone[0])
+      await relink('dconnect-ec-sink:playback_FR', phone[phone.length - 1])
+    }
+  }
+
+  // a new strength/on-off during a call: only the RNNoise stage restarts
+  ctx.store.on('change', (k: string) => {
+    if ((k === 'callNoiseAi' || k === 'callNoiseVad') && bridges.length) {
+      if (inSnap) {
+        startSnapRnnoise()
+        setTimeout(() => void ensureMicLinked(), 800)
+        setTimeout(() => void ensureMicLinked(), 2500)
+      } else void startCallBridges()
+    }
+  })
+
   // A real microphone on this PC: the one picked on the call card, else the default, but never
   // the phone's own Bluetooth music link (PulseAudio lists it as a "source"), a monitor, or ours.
   const notAMic = (n: string): boolean => !n || n.startsWith('bluez_') || n.endsWith('.monitor') || n.startsWith('dconnect')
@@ -325,13 +394,15 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
   }
   const doStartCallBridges = async (): Promise<void> => {
     stopBridges()
-    await micUp(await realMic())
+    // (the mic level is left as the user set it)
     const vp = await startVoiceProcessing() // falls back to the plain devices if unavailable
     // drop the virtual speaker left from older versions so WirePlumber picks the tunnel
     const old = (await pwDump()).find((o) => o.info?.props?.['node.name'] === 'dconnect-call-speaker' && o.info?.props?.['factory.name'] === 'support.null-audio-sink')
     if (old) await sh('pw-cli', ['destroy', String(old.id)])
     tunnel('playback', 'dconnect-call-speaker', 'D-Connect call speaker', 'Audio/Sink', vp?.sink || outDev)
     tunnel('capture', 'dconnect-call-mic', 'D-Connect call mic', 'Audio/Source', vp?.source || (await realMic()))
+    micNode = 'dconnect-call-mic'
+    if (inSnap) startSnapVoice()
     if (muted) setTimeout(() => applyMute(), 1200)
     routeLog(`bridges started: speaker→${vp?.sink || outDev || 'default'} mic←${vp?.source || 'raw'} (from ${await realMic()})`)
     for (const ms of [1500, 4000, 8000]) {
@@ -353,9 +424,20 @@ export function callAudio(ctx: Ctx): { answeredHere: () => void; setMuted: (m: b
 
 
   const ensureMicLinked = async (): Promise<void> => {
+    await linkSnapChain()
     const links = await sh('pw-link', ['-l'])
-    if (/dconnect-call-mic:\S+\s*\n\s*\|->\s*bluez_output/.test(links)) return
-    const outs = (await sh('pw-link', ['-o'])).split('\n').filter((l) => l.startsWith('dconnect-call-mic:'))
+    // only the end of the mic chain may feed the phone (WirePlumber may link an earlier stage)
+    let cur = ''
+    for (const l of links.split('\n')) {
+      if (!/^\s/.test(l)) cur = l.trim()
+      else if (cur.startsWith('dconnect-') && !cur.startsWith(micNode + ':')) {
+        const m = /\|->\s*(bluez_output\S+)/.exec(l)
+        if (m) await sh('pw-link', ['-d', cur, m[1]])
+      }
+    }
+    const esc = micNode.replace(/[-]/g, '\\-')
+    if (new RegExp(`${esc}:\\S+\\s*\\n\\s*\\|->\\s*bluez_output`).test(await sh('pw-link', ['-l']))) return
+    const outs = (await sh('pw-link', ['-o'])).split('\n').filter((l) => l.startsWith(micNode + ':'))
     const ins = (await sh('pw-link', ['-i'])).split('\n').filter((l) => l.startsWith('bluez_output.'))
     if (!outs.length || !ins.length) return
     // pair ports in order; a mono end feeds every port on the other side
