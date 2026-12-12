@@ -10,9 +10,9 @@
     "snap": "https://snapcraft.io/d-connect"
   },
   "android": {
-    "latest": "1.0.4",
-    "min": "0.1.0",
-    "notes": "Switch between several PCs, stop Find my phone from either device, and fixes.",
+    "latest": "1.0.5",
+    "min": "1.0.5",
+    "notes": "Outgoing calls: the timer starts only when they pick up. The PC's media card follows the app that's playing (Spotify) and shows sound from apps like Instagram. Fixes.",
     "apk": "https://play.google.com/store/apps/details?id=com.dharun.dconnect",
     "play": "https://play.google.com/store/apps/details?id=com.dharun.dconnect"
   }
