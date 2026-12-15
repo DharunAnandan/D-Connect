@@ -34,7 +34,9 @@ export function updates(ctx: Ctx): void {
 
   const state = (): UpdateState => {
     const current = app.getVersion()
-    const d = manifest?.desktop || {}
+    // per system: "linux" / "win32" entries override the shared desktop one (the stores ship at
+    // different times: the Snap Store can be on 1.0.5 while the Microsoft Store is on 1.0.4)
+    const d = { ...(manifest?.desktop || {}), ...(manifest?.desktop?.[process.platform] || {}) }
     const a = manifest?.android || {}
     const pv = ctx.hub.session?.device.app
     const phoneMin = [MIN_PHONE_VERSION, a.min].filter(Boolean).sort((x, y) => cmpVersion(y, x))[0]

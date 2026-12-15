@@ -47,6 +47,8 @@ class Updates extends ChangeNotifier {
   String? pcMinPhone; // the oldest phone app the linked PC works with
   String? pcLatest; // newest PC app (from the update file)
   String? pcMin; // oldest PC app still allowed
+  String? pcOs; // the linked PC's system (linux / win32): each can have its own versions
+  Map<String, dynamic> _desktop = {};
   String _skipped = '';
   Timer? _timer;
 
@@ -81,17 +83,25 @@ class Updates extends ChangeNotifier {
       min = '${a['min'] ?? ''}';
       notes = '${a['notes'] ?? ''}';
       apk = '${a['apk'] ?? ''}';
-      final d = Map<String, dynamic>.from(j['desktop'] ?? {});
-      pcLatest = d['latest'] as String?;
-      pcMin = d['min'] as String?;
+      _desktop = Map<String, dynamic>.from(j['desktop'] ?? {});
+      _pcVersions();
       notifyListeners();
     } catch (_) {
       // offline or the file isn't reachable: say nothing
     }
   }
 
+  // the shared desktop entry, overridden by the linked PC's own system ("linux" / "win32")
+  void _pcVersions() {
+    final d = {..._desktop, ...(_desktop[pcOs] is Map ? Map<String, dynamic>.from(_desktop[pcOs] as Map) : {})};
+    pcLatest = d['latest'] as String?;
+    pcMin = d['min'] as String?;
+  }
+
   void fromPc(Map w) {
     pcVersion = w['app'] as String?;
+    pcOs = w['os'] as String?;
+    _pcVersions();
     pcMinPhone = w['minPhone'] as String?;
     notifyListeners();
   }
