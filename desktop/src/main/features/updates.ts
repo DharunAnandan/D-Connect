@@ -82,4 +82,7 @@ export function updates(ctx: Ctx): void {
   ctx.hub.on('connected', () => setTimeout(push, 500))
   setTimeout(check, 8000)
   setInterval(check, 6 * 60 * 60 * 1000)
+  // while blocked, look again every 10 minutes: once the update is installed, or the required
+  // version is lowered, the app opens up by itself
+  setInterval(() => state().force && check(), 10 * 60 * 1000)
 }

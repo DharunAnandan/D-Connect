@@ -10,7 +10,8 @@
     "snap": "https://snapcraft.io/d-connect",
     "linux": {
       "latest": "1.0.5",
-      "min": "1.0.5"
+      "min": "1.0.5",
+      "notes": "Use the phone as a touchpad and keyboard, clearer calls (echo cancelling, AI noise removal on the call card, a warning when the mic is set too high), phone music on the PC without noise, and the phone's sound switch always on Home."
     },
     "win32": {
       "latest": "1.0.4",

@@ -42,6 +42,7 @@ export function UpdateGate() {
           <p className="mt-4 text-xs text-muted">{howTo(u.kind)}</p>
           <div className="mt-6 flex justify-center gap-2">
             <Button variant="primary" icon={Download} onClick={() => call('updateOpen')}>Get the update</Button>
+            <Button variant="ghost" onClick={() => call('updateCheck')}>Check again</Button>
             <Button variant="ghost" onClick={() => call('quit')}>Quit</Button>
           </div>
         </div>
