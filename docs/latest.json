@@ -1,7 +1,7 @@
 {
   "desktop": {
-    "latest": "1.0.4",
-    "min": "0.1.0",
+    "latest": "1.0.6",
+    "min": "1.0.6",
     "notes": "Battery alerts clear when you plug in, Do Not Disturb for the PC, private pop-ups, and fixes.",
     "page": "https://snapcraft.io/d-connect",
     "deb": "https://snapcraft.io/d-connect",
