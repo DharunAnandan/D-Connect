@@ -284,7 +284,7 @@ export function Settings() {
       </Section>
 
       <Section title="Phone as remote" icon={MousePointer2}>
-        <Row icon={Keyboard} title="Input method" body={input === 'uinput' ? 'Virtual input device (works on Wayland and X11)' : input === 'xdotool' ? 'xdotool (X11 only)' : input === 'sendinput' ? 'Windows SendInput' : 'Not available: allow access to /dev/uinput, or install xdotool on X11. (Snap Store version: coming in an update.)'}>
+        <Row icon={Keyboard} title="Input method" body={input === 'uinput' ? 'Virtual input device (works on Wayland and X11)' : input === 'xdotool' ? 'xdotool (X11 only)' : input === 'sendinput' ? 'Windows SendInput' : 'Not available: allow access to /dev/uinput, or install xdotool on X11.'}>
           <Pill color={input && input !== 'none' ? 'mint' : 'rose'}>{input || '…'}</Pill>
         </Row>
       </Section>

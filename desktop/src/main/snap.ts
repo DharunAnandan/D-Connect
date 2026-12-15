@@ -38,7 +38,8 @@ export const SNAP_PLUGS: { plug: string; why: string }[] = [
   { plug: 'pipewire', why: 'Calls: the phone call audio' },
   { plug: 'audio-record', why: 'Calls: your microphone' },
   { plug: 'raw-usb', why: 'USB mode and app windows over a cable' },
-  { plug: 'login-session-control', why: 'Lock PC from the phone' }
+  { plug: 'login-session-control', why: 'Lock PC from the phone' },
+  { plug: 'uinput', why: 'Remote: use the phone as touchpad and keyboard' }
 ]
 
 export function plugConnected(plug: string): Promise<boolean> {

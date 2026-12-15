@@ -131,8 +131,7 @@ jobs:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         run: |
           if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then echo "No Snap Store login in secrets: skipping upload"; exit 0; fi
-          # strict confinement: goes straight to stable unless the store asks for a manual review
-          snapcraft upload --release=stable dist/*.snap
+          snapcraft upload --release=edge dist/*.snap # tested there, then promoted to stable on the Releases page
 
   android:
     needs: release
